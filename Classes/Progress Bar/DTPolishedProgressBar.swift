@@ -26,10 +26,13 @@ private var backgroundColor: NSColor {
 	return NSColor.clear
 }
 private var barBackgroundColor: NSColor {
-	return NSColor.controlColor
+	return NSColor.labelColor.withAlphaComponent(0.12)
+}
+private var barCachedColor: NSColor {
+	return NSColor.labelColor.withAlphaComponent(0.15)
 }
 private var barProgressColor: NSColor {
-	return NSColor.keyboardFocusIndicatorColor
+	return NSColor.controlAccentColor
 }
 private var borderColor: NSColor {
 	return NSColor.systemGray.withAlphaComponent(0.25)
@@ -105,10 +108,10 @@ textStyle: Dictionary of string attributes.
 	}
 	
 	/// Page positions (0-based, in the arranged order) whose bytes are
-	/// already cached by a background archive streamer -- drawn in the
-	/// progress colour, the rest of the bar being empty track. nil (the
-	/// default, e.g. local files, where nothing streams) means every page
-	/// counts as loaded; an empty set means nothing is cached yet.
+	/// already cached by a background archive streamer. While some pages are
+	/// still missing, the cached ones get a faint tint on the unread part of
+	/// the bar. nil (the default, e.g. local files, where nothing streams)
+	/// or a complete set draws no tint.
 	@objc dynamic var bufferedIndexes: IndexSet? = nil {
 		didSet {
 			if oldValue != bufferedIndexes { needsDisplay = true }
@@ -130,7 +133,7 @@ textStyle: Dictionary of string attributes.
 	@objc private(set) var progressRect = NSRect()
 	
 	/// How much room is given for the text on either side.
-	private var horizontalMargin: CGFloat = 5
+	private var horizontalMargin: CGFloat = 7
 
 	/// Translates a point within the view to an index between `0` and `maxValue`.
 	/// Progress indicator direction affects the index.
@@ -160,33 +163,32 @@ textStyle: Dictionary of string attributes.
 		let rightString: String
 		
 		let bounds2 = self.bounds
-		var indicatorRect = NSMakeRect(0, bounds2.height - 9, 2, 9)
+		var indicatorRect = NSMakeRect(0, bounds2.height - 11, 3, 11)
 		let barRect = NSMakeRect(0, bounds2.height - 5, bounds2.width, 5)
 		
 		// Draw background
 		backgroundColor.set()
 		bounds2.fill(using: .sourceOver)
 		
-		// Draw bar background
+		// Draw bar background (the unread track)
 		barBackgroundColor.set()
 		var fillRect = barRect
-		fillRect.fill()
+		fillRect.fill(using: .sourceOver)
 
-		// The bar shows what is loaded: buffered pages in the progress
-		// colour, the rest as empty track. Position is the marker alone.
-		// With nothing streaming (local files) every page counts as loaded.
-		barProgressColor.set()
-		let loaded = bufferedIndexes ?? IndexSet(integersIn: 0..<max(maxValue, 0))
-		for run in DTPolishedProgressBar.bufferedFractionalRuns(indexes: loaded, total: maxValue) {
-			var segment = barRect
-			if leftToRight {
-				segment.origin.x = round(bounds2.width * run.start)
-				segment.size.width = round(bounds2.width * run.end) - segment.origin.x
-			} else {
-				segment.origin.x = round(bounds2.width * (1 - run.end))
-				segment.size.width = round(bounds2.width * (1 - run.start)) - segment.origin.x
+		// A faint hint of what is cached, only while pages are still missing.
+		if let cached = bufferedIndexes, cached.count < maxValue {
+			barCachedColor.set()
+			for run in DTPolishedProgressBar.bufferedFractionalRuns(indexes: cached, total: maxValue) {
+				var segment = barRect
+				if leftToRight {
+					segment.origin.x = round(bounds2.width * run.start)
+					segment.size.width = round(bounds2.width * run.end) - segment.origin.x
+				} else {
+					segment.origin.x = round(bounds2.width * (1 - run.end))
+					segment.size.width = round(bounds2.width * (1 - run.start)) - segment.origin.x
+				}
+				segment.fill(using: .sourceOver)
 			}
-			segment.fill()
 		}
 		
 		// Determine label positions and progress rect size+position
@@ -194,7 +196,7 @@ textStyle: Dictionary of string attributes.
 		let fillFraction = maxValue > 0 ? CGFloat(currentValue + 1) / CGFloat(maxValue) : 0
 		if leftToRight {
 			fillRect.size.width = bounds2.width * fillFraction
-			indicatorRect.origin.x = round(fillRect.width - 2)
+			indicatorRect.origin.x = round(fillRect.width - indicatorRect.width)
 			
 			leftString = progressString
 			rightString = totalString
@@ -210,9 +212,9 @@ textStyle: Dictionary of string attributes.
 		let leftSize = leftString.size(withAttributes: numberStyle)
 		let rightSize = rightString.size(withAttributes: numberStyle)
 		
-		// Draw indicator
-		NSColor.controlAccentColor.set()
-		indicatorRect.fill()
+		// Draw the read part of the bar
+		barProgressColor.set()
+		fillRect.fill()
 		
 		// Draw labels
 		let leftStringRect = NSRect(x: horizontalMargin, y: bounds2.minY, width: leftSize.width, height: 17)
@@ -229,6 +231,14 @@ textStyle: Dictionary of string attributes.
 		
 		leftBorder.fill(using: .sourceOver)
 		rightBorder.fill(using: .sourceOver)
+		
+		// Draw the position marker last, outlined so it stands out from both
+		// the read and unread parts. Kept inside the view at either end.
+		indicatorRect.origin.x = max(0, min(indicatorRect.origin.x, bounds2.width - indicatorRect.width))
+		NSColor.windowBackgroundColor.set()
+		indicatorRect.insetBy(dx: -1, dy: -1).fill()
+		NSColor.labelColor.set()
+		indicatorRect.fill(using: .sourceOver)
 	}
 	
 	/// This method has been over-ridden to change the progressRect porperty every time the
