@@ -78,6 +78,19 @@ static const CGFloat kWidth = 200;
 	}
 }
 
+- (void)testLightAccentStillStandsApartFromTheTrack
+{
+	Class cls = NSClassFromString(@"Simple_Comic.DTPolishedProgressBar");
+	SEL selector = NSSelectorFromString(@"readColorForAccent:");
+	NSColor *(*readColor)(Class, SEL, NSColor *) = (void *)[cls methodForSelector:selector];
+	[[NSAppearance appearanceNamed:NSAppearanceNameAqua] performAsCurrentDrawingAppearance:^{
+		NSColor *read = [readColor(cls, selector, NSColor.systemYellowColor) colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
+		// The Light track is a grey of about 0.8; yellow on its own is as bright.
+		CGFloat brightness = 0.21 * read.redComponent + 0.72 * read.greenComponent + 0.07 * read.blueComponent;
+		XCTAssertLessThan(brightness, 0.6);
+	}];
+}
+
 - (void)testMarkerStandsOutFromBothSides
 {
 	// current 4 of 10: the read part ends at x=100, the marker covers 97-100.

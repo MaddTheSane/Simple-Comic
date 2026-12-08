@@ -31,9 +31,6 @@ private var barBackgroundColor: NSColor {
 private var barCachedColor: NSColor {
 	return NSColor.labelColor.withAlphaComponent(0.15)
 }
-private var barProgressColor: NSColor {
-	return NSColor.controlAccentColor
-}
 private var borderColor: NSColor {
 	return NSColor.systemGray.withAlphaComponent(0.25)
 }
@@ -129,6 +126,14 @@ textStyle: Dictionary of string attributes.
 		}
 	}
 	
+	/// The fill for the read part: the accent pushed toward the text colour
+	/// (darker in Light mode, lighter in Dark), so that light accents such as
+	/// yellow still stand apart from the grey track.
+	@objc(readColorForAccent:) static func readColor(accent: NSColor) -> NSColor {
+		let blended = accent.blended(withFraction: 0.4, of: .labelColor) ?? accent
+		return blended.withAlphaComponent(1)
+	}
+	
 	/// This is the section of the view. Users can mouse over and click here.
 	@objc private(set) var progressRect = NSRect()
 	
@@ -213,7 +218,7 @@ textStyle: Dictionary of string attributes.
 		let rightSize = rightString.size(withAttributes: numberStyle)
 		
 		// Draw the read part of the bar
-		barProgressColor.set()
+		DTPolishedProgressBar.readColor(accent: .controlAccentColor).set()
 		fillRect.fill()
 		
 		// Draw labels
