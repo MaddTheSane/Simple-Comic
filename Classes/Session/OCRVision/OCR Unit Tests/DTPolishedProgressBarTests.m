@@ -2,8 +2,9 @@
 //  DTPolishedProgressBarTests.m
 //  OCR Unit Tests
 //
-//  The timeline bar shows loaded vs unloaded pages only (position is the
-//  marker alone). Renders the real view and samples pixels.
+//  The timeline bar splits into read and unread at a high-contrast marker,
+//  with a faint hint of cached pages while streaming. Renders the real view
+//  and samples pixels.
 //
 
 #import <XCTest/XCTest.h>
@@ -22,6 +23,16 @@ static const CGFloat kWidth = 200;
                      loaded:(nullable NSIndexSet *)loaded
                  leftToRight:(BOOL)ltr
 {
+	CGFloat x = ltr ? (page + 0.5) * kWidth / 10 : kWidth - (page + 0.5) * kWidth / 10;
+	return [self colorAtX:x current:current loaded:loaded leftToRight:ltr appearance:NSAppearanceNameAqua];
+}
+
+- (NSColor *)colorAtX:(CGFloat)x
+              current:(NSInteger)current
+               loaded:(nullable NSIndexSet *)loaded
+          leftToRight:(BOOL)ltr
+           appearance:(NSAppearanceName)name
+{
 	// The Swift class isn't visible through a header in this target, so it
 	// is looked up by its module-qualified name and driven through KVC.
 	Class cls = NSClassFromString(@"Simple_Comic.DTPolishedProgressBar");
@@ -34,12 +45,11 @@ static const CGFloat kWidth = 200;
 	[bar setValue:loaded forKey:@"bufferedIndexes"];
 	NSBitmapImageRep *rep = [bar bitmapImageRepForCachingDisplayInRect:bar.bounds];
 	__block NSColor *result = nil;
-	NSAppearance *appearance = [NSAppearance appearanceNamed:NSAppearanceNameAqua];
+	NSAppearance *appearance = [NSAppearance appearanceNamed:name];
+	bar.appearance = appearance;
 	[appearance performAsCurrentDrawingAppearance:^{
 		[bar cacheDisplayInRect:bar.bounds toBitmapImageRep:rep];
-		CGFloat x = ltr ? (page + 0.5) * kWidth / 10 : kWidth - (page + 0.5) * kWidth / 10;
-		// Two points down from the top is inside the 5 pt bar; the marker (2 pt wide)
-		// is avoided by callers keeping `current` off the sampled page.
+		// Two points down from the top is inside the 5 pt bar.
 		CGFloat scale = (CGFloat)rep.pixelsWide / kWidth; // the bitmap is backing-scale sized
 		result = [[rep colorAtX:(NSInteger)(x * scale) y:(NSInteger)(2 * scale)] colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
 	}];
@@ -48,56 +58,58 @@ static const CGFloat kWidth = 200;
 
 - (BOOL)color:(NSColor *)a isCloseTo:(NSColor *)b
 {
-	return fabs(a.redComponent - b.redComponent) < 0.02 && fabs(a.greenComponent - b.greenComponent) < 0.02 && fabs(a.blueComponent - b.blueComponent) < 0.02;
+	return fabs(a.redComponent - b.redComponent) < 0.02 && fabs(a.greenComponent - b.greenComponent) < 0.02 && fabs(a.blueComponent - b.blueComponent) < 0.02 && fabs(a.alphaComponent - b.alphaComponent) < 0.02;
 }
 
 - (void)testLoadedAndUnloadedPagesDrawDifferently
 {
 	NSIndexSet *loaded = [NSIndexSet indexSetWithIndexesInRange:NSMakeRange(5, 5)];
-	NSColor *unloaded = [self barColorAtPage:1 current:9 loaded:loaded leftToRight:YES];
-	NSColor *loadedColor = [self barColorAtPage:6 current:9 loaded:loaded leftToRight:YES];
-	XCTAssertFalse([self color:unloaded isCloseTo:loadedColor], @"loaded and unloaded pages must be visibly different");
+	NSColor *unloaded = [self barColorAtPage:3 current:0 loaded:loaded leftToRight:YES];
+	NSColor *loadedColor = [self barColorAtPage:6 current:0 loaded:loaded leftToRight:YES];
+	XCTAssertFalse([self color:unloaded isCloseTo:loadedColor], @"cached and uncached unread pages must differ");
 }
 
-- (void)testPositionDoesNotChangeTheFill
+- (void)testReadAndUnreadDrawDifferently
 {
-	// Loaded state behind and ahead of the marker draws the same colour.
-	NSIndexSet *loaded = [NSIndexSet indexSetWithIndexesInRange:NSMakeRange(0, 10)];
-	NSColor *behind = [self barColorAtPage:1 current:5 loaded:loaded leftToRight:YES];
-	NSColor *ahead = [self barColorAtPage:8 current:5 loaded:loaded leftToRight:YES];
-	XCTAssertTrue([self color:behind isCloseTo:ahead], @"cached pages behind the marker must look like cached pages ahead");
+	for (NSAppearanceName name in @[NSAppearanceNameAqua, NSAppearanceNameDarkAqua]) {
+		NSColor *read = [self colorAtX:30 current:4 loaded:nil leftToRight:YES appearance:name];
+		NSColor *unread = [self colorAtX:170 current:4 loaded:nil leftToRight:YES appearance:name];
+		XCTAssertFalse([self color:read isCloseTo:unread], @"%@", name);
+	}
 }
 
-- (void)testJumpingBackKeepsUnloadedGapUnloaded
+- (void)testMarkerStandsOutFromBothSides
 {
-	NSIndexSet *loaded = [NSIndexSet indexSetWithIndexesInRange:NSMakeRange(3, 7)];
-	NSColor *gap = [self barColorAtPage:1 current:2 loaded:loaded leftToRight:YES];
-	NSColor *cached = [self barColorAtPage:8 current:2 loaded:loaded leftToRight:YES];
-	XCTAssertFalse([self color:gap isCloseTo:cached]);
+	// current 4 of 10: the read part ends at x=100, the marker covers 97-100.
+	for (NSAppearanceName name in @[NSAppearanceNameAqua, NSAppearanceNameDarkAqua]) {
+		NSColor *marker = [self colorAtX:98.5 current:4 loaded:nil leftToRight:YES appearance:name];
+		NSColor *read = [self colorAtX:30 current:4 loaded:nil leftToRight:YES appearance:name];
+		NSColor *unread = [self colorAtX:170 current:4 loaded:nil leftToRight:YES appearance:name];
+		XCTAssertFalse([self color:marker isCloseTo:read], @"%@", name);
+		XCTAssertFalse([self color:marker isCloseTo:unread], @"%@", name);
+	}
 }
 
-- (void)testNothingStreamingCountsEverythingAsLoaded
+- (void)testNoCacheHintWhenNothingStreamsOrAllIsCached
 {
 	NSIndexSet *all = [NSIndexSet indexSetWithIndexesInRange:NSMakeRange(0, 10)];
 	NSColor *local = [self barColorAtPage:8 current:2 loaded:nil leftToRight:YES];
-	NSColor *loadedColor = [self barColorAtPage:8 current:2 loaded:all leftToRight:YES];
-	XCTAssertTrue([self color:local isCloseTo:loadedColor], @"a local file (no streamer) must show a solid bar");
+	NSColor *complete = [self barColorAtPage:8 current:2 loaded:all leftToRight:YES];
+	NSColor *uncached = [self barColorAtPage:8 current:2 loaded:[NSIndexSet indexSet] leftToRight:YES];
+	XCTAssertTrue([self color:local isCloseTo:complete]);
+	XCTAssertTrue([self color:local isCloseTo:uncached], @"the plain track means no hint");
 }
 
-- (void)testStreamingWithNothingCachedYetShowsEmptyTrack
-{
-	NSIndexSet *all = [NSIndexSet indexSetWithIndexesInRange:NSMakeRange(0, 10)];
-	NSColor *nothingCached = [self barColorAtPage:8 current:2 loaded:[NSIndexSet indexSet] leftToRight:YES];
-	NSColor *loadedColor = [self barColorAtPage:8 current:2 loaded:all leftToRight:YES];
-	XCTAssertFalse([self color:nothingCached isCloseTo:loadedColor], @"a streaming archive with no cached pages must not look fully loaded");
-}
-
-- (void)testRightToLeftMirrorsTheLoadedRuns
+- (void)testRightToLeftMirrorsReadAndCachedRuns
 {
 	NSIndexSet *loaded = [NSIndexSet indexSetWithIndexesInRange:NSMakeRange(5, 5)];
-	NSColor *unloaded = [self barColorAtPage:1 current:9 loaded:loaded leftToRight:NO];
-	NSColor *loadedColor = [self barColorAtPage:6 current:0 loaded:loaded leftToRight:NO];
-	XCTAssertFalse([self color:unloaded isCloseTo:loadedColor]);
+	NSColor *read = [self barColorAtPage:0 current:1 loaded:loaded leftToRight:NO];
+	NSColor *uncached = [self barColorAtPage:3 current:1 loaded:loaded leftToRight:NO];
+	NSColor *cached = [self barColorAtPage:6 current:1 loaded:loaded leftToRight:NO];
+	NSColor *ltrRead = [self barColorAtPage:0 current:1 loaded:loaded leftToRight:YES];
+	XCTAssertTrue([self color:read isCloseTo:ltrRead]);
+	XCTAssertFalse([self color:read isCloseTo:uncached]);
+	XCTAssertFalse([self color:uncached isCloseTo:cached]);
 }
 
 @end
