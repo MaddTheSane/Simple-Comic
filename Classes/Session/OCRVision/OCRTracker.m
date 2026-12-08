@@ -76,6 +76,21 @@ static NSIndexSet *WordsBoundariesOfString(NSString *s)
 
 static NSSpeechSynthesizer *sSpeechSynthesizer;
 
+/// Page OCR blocks its thread, so every window shares one serial queue. Unbounded concurrent
+/// requests exhaust the dispatch thread pool and deadlock Vision, which also hangs Quit.
+static NSOperationQueue *OCRPageQueue(void)
+{
+	static NSOperationQueue *queue;
+	static dispatch_once_t onceToken;
+	dispatch_once(&onceToken, ^{
+		queue = [[NSOperationQueue alloc] init];
+		queue.name = @"OCRPageQueue";
+		queue.maxConcurrentOperationCount = 1;
+		queue.qualityOfService = NSQualityOfServiceDefault;
+	});
+	return queue;
+}
+
 /// Bundle up all the data associated with one our client's images.
 @interface OCRDatum : NSObject
 
@@ -89,6 +104,9 @@ static NSSpeechSynthesizer *sSpeechSynthesizer;
 /// non-nil while this is actively OCRing.
 @property OCRVision *activeOCR API_AVAILABLE(macos(10.15));
 
+/// The queued or running operation that drives `activeOCR`.
+@property NSOperation *activeOperation;
+
 @property(weak) CALayer *selectionLayer;
 
 @property(nonatomic) NSArray<VNRecognizedTextObservation *> *textPieces;
@@ -100,6 +118,9 @@ static NSSpeechSynthesizer *sSpeechSynthesizer;
 @property(nonatomic, readonly) NSUInteger totalStringLength;
 
 - (void)reset;
+
+/// Abandon any queued or running OCR. Its results will be ignored.
+- (void)cancelOCR;
 
 @end
 
@@ -123,8 +144,17 @@ static NSSpeechSynthesizer *sSpeechSynthesizer;
 	return _totalStringLength;
 }
 
+- (void)cancelOCR
+{
+	[self.activeOperation cancel];
+	self.activeOperation = nil;
+	[self.activeOCR cancel];
+	self.activeOCR = nil;
+}
+
 - (void)reset
 {
+	[self cancelOCR];
 	self.image = nil;
 	self.textPieces = @[];
 	[self.selectionPieces removeAllObjects];
@@ -521,17 +551,22 @@ static NSSpeechSynthesizer *sSpeechSynthesizer;
 ///
 /// Since this will affect the U.I., sets state on the main thread.
 /// @param results the OCR's results object.
-- (void)ocrDidFinish:(id<OCRVisionResults>)results image:(NSImage *)image index:(NSInteger)index
+- (void)ocrDidFinish:(id<OCRVisionResults>)results ocr:(OCRVision *)ocr image:(NSImage *)image index:(NSInteger)index
 {
 	NSArray *textPieces = @[];
 	NSError *error = results.ocrError;
-	self.datums[index].activeOCR = nil;
 	textPieces = results.textObservations;
 	// Since we are changing state that affects the U.I., we do it on the main thread in the future,
 	// but `complete` isn't guaranteed to exist then, so we assign to locals so it will be captured
 	// by the block.
 	dispatch_async(dispatch_get_main_queue(), ^{
 		OCRDatum *datum = self.datums[index];
+		// The page has changed since this request was made.
+		if (datum.activeOCR != ocr) {
+			return;
+		}
+		datum.activeOCR = nil;
+		datum.activeOperation = nil;
 		datum.image = (error == nil) ? image : nil;
 		datum.textPieces = (error == nil) ? textPieces : @[];
 		[datum.selectionPieces removeAllObjects];
@@ -544,21 +579,27 @@ static NSSpeechSynthesizer *sSpeechSynthesizer;
 {
 	OCRDatum *datum = self.datums[index];
 	datum.image = nil;
-	[datum.activeOCR cancel];
-	datum.activeOCR = nil;
+	[datum cancelOCR];
 	datum.textPieces = @[];
 	[datum.selectionPieces removeAllObjects];
 	if (image)
 	{
-		__block OCRVision *ocrVision = [[OCRVision alloc] init];
-		datum.activeOCR = ocrVision;
+		OCRVision *ocrVision = [[OCRVision alloc] init];
+		NSBlockOperation *operation = [[NSBlockOperation alloc] init];
+		__weak NSBlockOperation *weakOperation = operation;
 		__weak typeof(self) weakSelf = self;
-		dispatch_async(dispatch_get_global_queue(QOS_CLASS_DEFAULT, 0), ^{
+		[operation addExecutionBlock:^{
+			if (weakOperation.isCancelled) {
+				return;
+			}
 			[ocrVision ocrImage:image completion:^(id<OCRVisionResults> _Nonnull complete) {
-				[weakSelf ocrDidFinish:complete image:image index:index];
-				ocrVision = nil;
+				// `complete` is ocrVision itself.
+				[weakSelf ocrDidFinish:complete ocr:(OCRVision *)complete image:image index:index];
 			}];
-		});
+		}];
+		datum.activeOCR = ocrVision;
+		datum.activeOperation = operation;
+		[OCRPageQueue() addOperation:operation];
 	}
 }
 
