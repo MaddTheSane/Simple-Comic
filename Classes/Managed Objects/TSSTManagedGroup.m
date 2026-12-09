@@ -237,6 +237,19 @@ static BOOL TSSTZipIndexCanRead(TSSTZipIndex * _Nullable zi, NSInteger index)
 	return zi && index >= 0 && (NSUInteger)index < zi.numberOfEntries && [zi canExtractEntry: (NSUInteger)index];
 }
 
+/// Whether pages listed by `archive` can be read by TSSTXADArchiveSource.
+/// It doesn't unpack encrypted archives, which keep their per-page cache, and
+/// its entry numbers differ where XADArchive folds in resource forks.
+static BOOL TSSTXADSourceCanTakeOver(XADArchive *archive)
+{
+	if (archive.isEncrypted) { return NO; }
+	for (NSInteger i = 0; i < archive.numberOfEntries; ++i)
+	{
+		if ([archive entryHasResourceFork: i]) { return NO; }
+	}
+	return YES;
+}
+
 static BOOL TSSTZipIndexCanScan(TSSTZipIndex *zi)
 {
 	if (!zi) { return NO; }
@@ -1119,6 +1132,11 @@ static TSSTURLErrorBatch *CurrentURLErrorBatch(void)
 	return [self streamingOwner] != nil;
 }
 
+- (BOOL)reportsCachedEntries
+{
+	return self.isStreamingArchive;
+}
+
 - (BOOL)entryIndexRequiresExtraction:(NSInteger)entryIndex
 {
 	return NO; // folders and PDFs; archives override
@@ -1571,6 +1589,12 @@ static BOOL TSSTFileIsPermissionBlocked(NSURL *url)
 		[*cachingSourceOut invalidate];
 		*cachingSourceOut = nil;
 	}
+	// Moves the progress bar as a solid archive unpacks.
+	xadSource.unpackProgressHandler = ^{
+		dispatch_async(dispatch_get_main_queue(), ^{
+			[[NSNotificationCenter defaultCenter] postNotificationName: TSSTArchiveCacheProgressNotification object: nil];
+		});
+	};
 	return xadSource;
 }
 
@@ -1914,6 +1938,20 @@ static void TSSTFinishBuild(NSCondition *lock, BOOL *building, void (^publish)(v
 	return [super isEntryIndexCached: entryIndex];
 }
 
+- (BOOL)reportsCachedEntries
+{
+	return [self builtXADSource].unpacksSolidEntries || [super reportsCachedEntries];
+}
+
+- (NSIndexSet *)indexesOfCachedEntries:(NSArray<NSNumber *> *)entryIndexes
+{
+	TSSTXADArchiveSource *xad = [self builtXADSource];
+	if (!xad.unpacksSolidEntries) { return [super indexesOfCachedEntries: entryIndexes]; }
+	return [entryIndexes indexesOfObjectsPassingTest: ^BOOL(NSNumber *entryIndex, NSUInteger position, BOOL *stop) {
+		return entryIndex.integerValue >= 0 && [xad isEntryUnpacked: entryIndex.unsignedIntegerValue];
+	}];
+}
+
 - (BOOL)entryIndexRequiresExtraction:(NSInteger)entryIndex
 {
 	if (entryIndex >= 0 && [[self builtXADSource] isEntryUnpacked: (NSUInteger)entryIndex])
@@ -2055,7 +2093,13 @@ static void TSSTFinishBuild(NSCondition *lock, BOOL *building, void (^publish)(v
 	record.backendDescription = zipIndexUsable ? @"zip-index" : @"XAD";
 
 	const NSInteger archivedFilesCount = zipIndexUsable ? (NSInteger)zi.numberOfEntries : [imageArchive numberOfEntries];
-	if (!zipIndexUsable && [imageArchive isSolid])
+	if (!zipIndexUsable && [imageArchive isSolid] && TSSTXADSourceCanTakeOver(imageArchive))
+	{
+		// Pages are then read through TSSTXADArchiveSource, which unpacks
+		// the archive once; this XADArchive only lists it.
+		record.builtInstance = nil;
+	}
+	else if (!zipIndexUsable && [imageArchive isSolid])
 	{
 		NSString *solidPath = TSSTCreateUnusedTempPath(YES, ^NSString *(NSInteger n) {
 			return [NSString stringWithFormat: @"SC-images-%li", (long)n];

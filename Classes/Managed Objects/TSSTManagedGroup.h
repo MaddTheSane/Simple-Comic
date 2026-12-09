@@ -139,6 +139,9 @@ NS_ASSUME_NONNULL_BEGIN
 /// Batch form of ``isEntryIndexCached:`` under one cache lock acquisition:
 /// the positions within `entryIndexes` (NSNumbers) that are cached.
 - (NSIndexSet *)indexesOfCachedEntries:(NSArray<NSNumber *> *)entryIndexes;
+/// Whether some of this group's pages may not be at hand yet (still
+/// streaming or unpacking), so the progress bar should ask which are.
+@property (nonatomic, readonly) BOOL reportsCachedEntries;
 
 /// The group a page snapshot should read bytes through, resolved on the
 /// context's queue so the snapshot can be used from any thread: itself for
