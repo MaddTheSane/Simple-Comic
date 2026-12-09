@@ -136,8 +136,19 @@ typedef NSString * _Nullable (^TSSTXADArchiveSourcePasswordProvider)(NSString *a
 /// them one by one in any other order would restart the stream every time.
 @property (atomic, readonly) BOOL unpacksSolidEntries;
 
+/// Whether a solid archive of this unpacked size may be unpacked: only if
+/// that leaves a couple of GB free. Otherwise entries are extracted on demand.
++ (BOOL)canUnpackBytes:(unsigned long long)size availableCapacity:(unsigned long long)available;
+
 /// Whether ``dataForEntry:error:`` can answer from that file without waiting.
 - (BOOL)isEntryUnpacked:(NSUInteger)index;
+
+/// Stops the pass for good and gives its disk space back; call when the comic
+/// is closed, since the source itself may live on. Entries still read, on demand.
+- (void)discardUnpackedEntries;
+
+/// Bytes the unpacked copy currently takes up.
+@property (nonatomic, readonly) unsigned long long unpackedFileSize;
 
 /// Like ``dataForEntry:error:``, but only waits for the entry to be found --
 /// no extraction. Returns `nil` if the parse ends without ever finding it.

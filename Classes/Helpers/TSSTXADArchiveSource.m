@@ -9,6 +9,7 @@
 #import <XADMaster/XADPath.h>
 #import <XADMaster/XADString.h>
 
+#include <sys/stat.h>
 #include <unistd.h>
 
 NSErrorDomain const TSSTXADArchiveSourceErrorDomain = @"TSSTXADArchiveSourceErrorDomain";
@@ -168,6 +169,7 @@ static const NSTimeInterval kBatchInterval = 0.1;
 	NSMutableDictionary<NSNumber *, NSValue *> *_unpackedRanges; // in _unpackFile
 	NSUInteger _nextToUnpack;
 	BOOL _unpacking;
+	BOOL _discarded;
 	int _unpackFile;
 
 	/// parsing thread only; set by `-parseWithEntryBatchHandler:`.
@@ -308,14 +310,15 @@ static const NSTimeInterval kBatchInterval = 0.1;
 
 	[self flushBatchFinal: NO];
 
+	// Before anyone learns the parse is over: a request let through first
+	// would extract on its own and send the pass back to the stream's start.
+	[self startUnpackingIfSolid];
+
 	[_condition lock];
 	_parseFinished = YES;
 	_parseError = success ? nil : (error ?: [NSError errorWithDomain: TSSTXADArchiveSourceErrorDomain code: TSSTXADArchiveSourceErrorExtraction userInfo: nil]);
 	[_condition broadcast];
 	[_condition unlock];
-
-	// Before the final batch, so its receiver already sees what is solid.
-	[self startUnpackingIfSolid];
 
 	if (_batchHandler) {
 		_batchHandler(@[], YES, success ? nil : _parseError);
@@ -625,20 +628,32 @@ static const NSTimeInterval kBatchInterval = 0.1;
 	if (_unpackFile >= 0) { close(_unpackFile); }
 }
 
++ (BOOL)canUnpackBytes:(unsigned long long)size availableCapacity:(unsigned long long)available
+{
+	const unsigned long long keptFree = 2ULL << 30;
+	return available > keptFree && size <= available - keptFree;
+}
+
 /// Starts the one pass over a solid archive. Call once the parse is over.
 - (void)startUnpackingIfSolid
 {
 	NSMutableSet *streams = [NSMutableSet set];
 	BOOL solid = NO;
+	unsigned long long unpackedSize = 0;
 	for (NSDictionary *dict in _entryDicts) {
 		// Encrypted entries could prompt for a password from the background.
 		if ([dict[XADIsEncryptedKey] boolValue]) { return; }
+		unpackedSize += [dict[XADFileSizeKey] unsignedLongLongValue];
 		id stream = dict[XADSolidObjectKey];
 		if (!stream) { continue; }
 		if ([streams containsObject: stream]) { solid = YES; }
 		[streams addObject: stream];
 	}
 	if (!solid) { return; }
+
+	NSNumber *available = nil;
+	[[NSURL fileURLWithPath: NSTemporaryDirectory()] getResourceValue: &available forKey: NSURLVolumeAvailableCapacityForImportantUsageKey error: NULL];
+	if (![TSSTXADArchiveSource canUnpackBytes: unpackedSize availableCapacity: available.unsignedLongLongValue]) { return; }
 
 	// Unlinked at once: the space comes back however the app exits.
 	char *path = strdup([NSTemporaryDirectory() stringByAppendingPathComponent: @"sc-solid-XXXXXX"].fileSystemRepresentation);
@@ -647,8 +662,17 @@ static const NSTimeInterval kBatchInterval = 0.1;
 	free(path);
 	if (file < 0) { return; }
 
-	_unpackFile = file;
-	_unpacking = YES;
+	[_unpackCondition lock];
+	BOOL discarded = _discarded;
+	if (!discarded) {
+		_unpackFile = file;
+		_unpacking = YES;
+	}
+	[_unpackCondition unlock];
+	if (discarded) {
+		close(file);
+		return;
+	}
 	self.unpacksSolidEntries = YES;
 	__weak typeof(self) weakSelf = self;
 	dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
@@ -676,6 +700,11 @@ static const NSTimeInterval kBatchInterval = 0.1;
 	BOOL written = !data || pwrite(_unpackFile, data.bytes, data.length, *end) == (ssize_t)data.length;
 
 	[_unpackCondition lock];
+	if (_discarded) {
+		ftruncate(_unpackFile, 0); // this write landed after the discard
+		[_unpackCondition unlock];
+		return NO;
+	}
 	if (data && written) {
 		_unpackedRanges[@(index)] = [NSValue valueWithRange: NSMakeRange((NSUInteger)*end, data.length)];
 		*end += data.length;
@@ -686,6 +715,26 @@ static const NSTimeInterval kBatchInterval = 0.1;
 	[_unpackCondition broadcast];
 	[_unpackCondition unlock];
 	return more;
+}
+
+- (void)discardUnpackedEntries
+{
+	[_unpackCondition lock];
+	_discarded = YES;
+	_unpacking = NO;
+	[_unpackedRanges removeAllObjects];
+	if (_unpackFile >= 0) { ftruncate(_unpackFile, 0); }
+	[_unpackCondition broadcast];
+	[_unpackCondition unlock];
+}
+
+- (unsigned long long)unpackedFileSize
+{
+	struct stat info;
+	[_unpackCondition lock];
+	BOOL ok = _unpackFile >= 0 && fstat(_unpackFile, &info) == 0;
+	[_unpackCondition unlock];
+	return ok ? (unsigned long long)info.st_size : 0;
 }
 
 - (BOOL)isEntryUnpacked:(NSUInteger)index

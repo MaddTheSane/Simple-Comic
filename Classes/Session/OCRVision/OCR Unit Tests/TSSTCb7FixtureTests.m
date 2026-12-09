@@ -139,4 +139,34 @@
 	XCTAssertFalse(source.unpacksSolidEntries);
 }
 
+- (void)testUnpackingLeavesDiskSpaceFree {
+	const unsigned long long gb = 1ULL << 30;
+	XCTAssertTrue([TSSTXADArchiveSource canUnpackBytes:gb availableCapacity:10 * gb]);
+	XCTAssertFalse([TSSTXADArchiveSource canUnpackBytes:9 * gb availableCapacity:10 * gb]);
+	XCTAssertFalse([TSSTXADArchiveSource canUnpackBytes:1 availableCapacity:gb]);
+	XCTAssertFalse([TSSTXADArchiveSource canUnpackBytes:1 availableCapacity:0]);
+}
+
+- (void)testClosingAComicFreesTheUnpackedCopy {
+	SimpleComicAppDelegate *delegate = (SimpleComicAppDelegate *)NSApp.delegate;
+	TSSTManagedSession *session = [delegate newSessionWithFileURLs:@[[self fixture:@"jj-solid.cb7"]]];
+	TSSTSessionWindowController *controller = [[TSSTSessionWindowController alloc] initWithSession:session];
+	(void)controller.window;
+	NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:30];
+	while ((session.loading || session.images.count == 0) && deadline.timeIntervalSinceNow > 0) {
+		[NSRunLoop.currentRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.02]];
+	}
+	TSSTPage *page = [controller.pageController.arrangedObjects lastObject];
+	TSSTXADArchiveSource *source = [(id)page.group valueForKey:@"builtXADSource"];
+	XCTAssertNotNil([source dataForEntry:page.index.unsignedIntegerValue error:NULL]);
+	XCTAssertGreaterThan(source.unpackedFileSize, 0u);
+
+	// What the close button and Cmd-W do; -close alone keeps the session.
+	[(id<NSWindowDelegate>)controller windowShouldClose:controller.window];
+	[controller.window orderOut:nil];
+	[delegate saveContext];
+	[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.5]];
+	XCTAssertEqual(source.unpackedFileSize, 0u);
+}
+
 @end

@@ -1874,6 +1874,17 @@ static void TSSTFinishBuild(NSCondition *lock, BOOL *building, void (^publish)(v
 }
 
 
+/// The session was closed. The object, and so its source, can outlive that
+/// by a long while; the unpacked copy of a solid archive shouldn't.
+- (void)prepareForDeletion
+{
+	[super prepareForDeletion];
+	[_xadSourceLock lock];
+	TSSTXADArchiveSource *source = _xadSource;
+	[_xadSourceLock unlock];
+	[source discardUnpackedEntries];
+}
+
 /// The streaming XAD source, if it is already built and is what this
 /// archive's entries are read through.
 - (nullable TSSTXADArchiveSource *)builtXADSource
