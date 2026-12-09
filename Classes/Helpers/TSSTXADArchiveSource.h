@@ -136,6 +136,9 @@ typedef NSString * _Nullable (^TSSTXADArchiveSourcePasswordProvider)(NSString *a
 /// them one by one in any other order would restart the stream every time.
 @property (nonatomic, readonly) BOOL unpacksSolidEntries;
 
+/// Called on the unpacking thread after each entry of that pass.
+@property (atomic, copy, nullable) dispatch_block_t unpackProgressHandler;
+
 /// Whether a solid archive of this unpacked size may be unpacked: only if
 /// that leaves a couple of GB free. Otherwise entries are extracted on demand.
 + (BOOL)canUnpackBytes:(unsigned long long)size availableCapacity:(unsigned long long)available;

@@ -673,16 +673,24 @@ static const NSTimeInterval kBatchInterval = 0.1;
 		return;
 	}
 	__weak typeof(self) weakSelf = self;
-	dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+	// Its own thread: the pass can run for many seconds, too long to hold one
+	// of the dispatch pool's, and comics mustn't queue behind each other.
+	NSThread *thread = [[NSThread alloc] initWithBlock: ^{
 		off_t end = 0;
 		BOOL more = YES;
 		while (more) {
 			@autoreleasepool {
 				// Held for one entry at a time, so closing the comic stops the pass.
-				more = [weakSelf unpackNextEntryAt: &end];
+				TSSTXADArchiveSource *source = weakSelf;
+				more = [source unpackNextEntryAt: &end];
+				dispatch_block_t progress = source.unpackProgressHandler;
+				if (progress) { progress(); }
 			}
 		}
-	});
+	}];
+	thread.name = @"TSSTSolidUnpack";
+	thread.qualityOfService = NSQualityOfServiceUserInitiated;
+	[thread start];
 }
 
 - (BOOL)unpackNextEntryAt:(off_t *)end

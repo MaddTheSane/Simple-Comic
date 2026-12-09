@@ -281,8 +281,8 @@ NSString * const SCMouseDragNotification = @"SCMouseDragNotification";
 
 /// Recomputes the progress bar's buffered band from arrangedObjects. Hides
 /// the band entirely (nil: every page counts as loaded) unless at least one
-/// archive backing a page in this session actually streams (non-local
-/// volume, or `SC_SIMULATE_LINK`) -- a purely local session leaves every
+/// archive backing a page in this session streams (non-local volume, or
+/// `SC_SIMULATE_LINK`) or is being unpacked -- otherwise every
 /// `-isEntryIndexCached:` answer `YES`, which would otherwise show a
 /// misleadingly full band.
 - (void)refreshBufferedIndexes
@@ -293,12 +293,14 @@ NSString * const SCMouseDragNotification = @"SCMouseDragNotification";
 	// batched cache query instead of one lock acquisition per page.
 	NSMapTable<TSSTManagedGroup *, NSMutableArray<NSNumber *> *> * positionsByGroup = [NSMapTable strongToStrongObjectsMapTable];
 	NSMapTable<TSSTManagedGroup *, NSMutableArray<NSNumber *> *> * entriesByGroup = [NSMapTable strongToStrongObjectsMapTable];
+	NSMutableIndexSet * cached = [NSMutableIndexSet indexSet];
 	for (NSUInteger i = 0; i < pages.count; ++i)
 	{
 		TSSTManagedGroup * group = pages[i].group;
 		NSNumber * pageIndex = pages[i].index;
-		if (![group isKindOfClass: [TSSTManagedGroup class]] || !group.isStreamingArchive)
+		if (![group isKindOfClass: [TSSTManagedGroup class]] || !group.reportsCachedEntries)
 		{
+			[cached addIndex: i]; // local: at hand already
 			continue;
 		}
 		NSMutableArray<NSNumber *> * positions = [positionsByGroup objectForKey: group];
@@ -313,7 +315,6 @@ NSString * const SCMouseDragNotification = @"SCMouseDragNotification";
 		[[entriesByGroup objectForKey: group] addObject: pageIndex ?: @(-1)];
 	}
 
-	NSMutableIndexSet * cached = [NSMutableIndexSet indexSet];
 	for (TSSTManagedGroup * group in positionsByGroup)
 	{
 		NSArray<NSNumber *> * positions = [positionsByGroup objectForKey: group];

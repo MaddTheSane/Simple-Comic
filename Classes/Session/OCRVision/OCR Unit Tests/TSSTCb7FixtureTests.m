@@ -202,6 +202,35 @@
 	[self closeController:controller];
 }
 
+// A solid comic found in an opened folder is listed by XADArchive, but reads
+// and unpacks like one opened directly, and the progress bar hears of it.
+- (void)testSolidArchiveInAFolderIsUnpackedOnce {
+	NSURL *folder = [[NSURL fileURLWithPath:NSTemporaryDirectory()] URLByAppendingPathComponent:NSUUID.UUID.UUIDString];
+	XCTAssertTrue([NSFileManager.defaultManager createDirectoryAtURL:folder withIntermediateDirectories:YES attributes:nil error:NULL]);
+	[self addTeardownBlock:^{ [NSFileManager.defaultManager removeItemAtURL:folder error:NULL]; }];
+	XCTAssertTrue([NSFileManager.defaultManager copyItemAtURL:[self fixture:@"jj-solid.cb7"] toURL:[folder URLByAppendingPathComponent:@"jj-solid.cb7"] error:NULL]);
+
+	SimpleComicAppDelegate *delegate = (SimpleComicAppDelegate *)NSApp.delegate;
+	TSSTManagedSession *session = [delegate newSessionWithFileURLs:@[folder]];
+	TSSTSessionWindowController *controller = [self openController:session];
+	NSArray<TSSTPage *> *pages = controller.pageController.arrangedObjects;
+	XCTAssertEqual(pages.count, 4u);
+	XADArchive *archive = [[XADArchive alloc] initWithFileURL:[self fixture:@"jj-solid.cb7"] delegate:nil error:NULL];
+	for (TSSTPage *page in pages.reverseObjectEnumerator) {
+		XCTAssertEqualObjects(page.pageData, [archive contentsOfEntry:page.index.integerValue]);
+	}
+	TSSTXADArchiveSource *source = [(id)pages.lastObject.group valueForKey:@"builtXADSource"];
+	XCTAssertTrue(source.unpacksSolidEntries);
+
+	NSIndexSet *all = [NSIndexSet indexSetWithIndexesInRange:NSMakeRange(0, 4)];
+	NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:30];
+	while (![[controller valueForKeyPath:@"progressBar.bufferedIndexes"] isEqual:all] && deadline.timeIntervalSinceNow > 0) {
+		[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
+	}
+	XCTAssertEqualObjects([controller valueForKeyPath:@"progressBar.bufferedIndexes"], all);
+	[self closeController:controller];
+}
+
 - (void)testNonSolidArchiveIsNotUnpacked {
 	XCTAssertFalse([self parsedSource:@"jj-4pages.cb7" password:nil].unpacksSolidEntries);
 }
