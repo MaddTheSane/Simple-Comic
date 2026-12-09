@@ -9,3 +9,7 @@ Built with `7zz a` from Public-Domain-Comic-Jessie-James.cbz pages (JJ1p01..JJ1p
 | jj-solid.cb7 | `-ms=on` | solid archive, 4 pages |
 | jj-truncated.cb7 | jj-solid cut to 60% | broken archive; must not crash the preview |
 | jj-empty.cb7 | add then delete a file | valid archive with no entries |
+| jj-2blocks.cb7 | `-ms=2f` | solid archive with two blocks |
+| jj-encrypted.cb7 | `-ms=on -pjessie` | encrypted solid archive; never unpacked to disk |
+| jj-solid-7z.cbz | `-t7z -ms=on` | solid 7-Zip named as a zip |
+| jj-4pages-7z.cbz | `-t7z -ms=off` | non-solid 7-Zip named as a zip |
