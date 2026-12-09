@@ -1,7 +1,7 @@
 #!/bin/bash
 # One-command release: App Store + notarized GitHub release.
 #
-#   scripts/release.sh [--dry-run] [--yes] [--release manual|auto]
+#   scripts/release.sh [--dry-run] [--yes] [--release auto|manual]
 #   env: VERSION=1.11.0 BUILD=362  (BUILD defaults to latest uploaded build + 1)
 #
 # Stages (each is also a Makefile target and safe to retry):
@@ -19,7 +19,7 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 cd "$repo_root"
 
-dry_run=0; assume_yes=0; release_mode=manual
+dry_run=0; assume_yes=0; release_mode=auto
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --dry-run) dry_run=1 ;;
@@ -52,8 +52,21 @@ build="${BUILD:-$((latest_build + 1))}"
 (( build > latest_build )) || { echo "error: BUILD $build is not above uploaded build $latest_build" >&2; exit 1; }
 prev_tag=$(git ls-remote --tags --refs upstream 'App-Store-*' | sed 's#.*refs/tags/##' | sort -V | tail -1)
 echo "version $version, build $build (latest uploaded: $latest_build), previous release: $prev_tag"
-if git ls-remote --exit-code --tags upstream "refs/tags/$tag" >/dev/null 2>&1; then
-  echo "error: $tag already exists on upstream" >&2; exit 1
+# If this version is already released, offer the next free patch version.
+tag_exists() { git ls-remote --exit-code --tags upstream "refs/tags/$1" >/dev/null 2>&1; }
+if tag_exists "$tag"; then
+  echo "error: $tag already exists on upstream" >&2
+  [[ "$version" =~ ^([0-9]+\.[0-9]+)(\.([0-9]+))?$ ]] || exit 1
+  base="${BASH_REMATCH[1]}"; patch="${BASH_REMATCH[3]:-0}"
+  while tag_exists "App-Store-${base}.${patch}"; do patch=$((patch + 1)); done
+  next="${base}.${patch}"
+  # --yes approves the release of the requested version, not of a different one.
+  if (( assume_yes )); then echo "re-run with VERSION=$next" >&2; exit 1; fi
+  read -r -p "Bump to $next instead? [y/N] " ok || ok=""
+  [[ "$ok" == "y" || "$ok" == "Y" ]] || { echo "aborted"; exit 1; }
+  version="$next"; tag="App-Store-${version}"
+  export VERSION="$version"
+  echo "releasing $version"
 fi
 
 # ---- 2 notes + approval -------------------------------------------------
@@ -80,19 +93,26 @@ if (( dry_run )); then
   step "dry run: skipping bump PR; building from HEAD ($(git rev-parse --short HEAD))"
 else
   step "version bump PR"
-  branch="App-Store-${version}-branch"
-  git switch -C "$branch" upstream/arc
-  git submodule update --init --recursive
-  read -r cur_ver cur_build < <(current_version)
-  sed -i '' -E "s/(MARKETING_VERSION = )${cur_ver//./\\.};/\1${version};/; s/(CURRENT_PROJECT_VERSION = )${cur_build};/\1${build};/" "$PROJECT/project.pbxproj"
-  git commit -am "Update marketing version to ${version}." -m "Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
-  git push -u upstream "$branch"
-  pr_url=$(gh pr create --repo "$UPSTREAM_REPO" --base arc --head "$branch" \
-    --title "Update marketing version to ${version}." \
-    --body "Version and build bump for the App Store and notarized release (${version}, build ${build}).")
-  gh pr merge "$pr_url" --repo "$UPSTREAM_REPO" --squash
   git fetch upstream --quiet
   git checkout --detach upstream/arc
+  # A retry after the bump PR merged has nothing left to bump.
+  read -r cur_ver cur_build < <(current_version)
+  if [[ "$cur_ver" == "$version" && "$cur_build" == "$build" ]]; then
+    echo "upstream/arc is already at $version ($build); skipping the bump PR"
+  else
+    branch="App-Store-${version}-branch"
+    git switch -C "$branch" upstream/arc
+    git submodule update --init --recursive
+    sed -i '' -E "s/(MARKETING_VERSION = )${cur_ver//./\\.};/\1${version};/; s/(CURRENT_PROJECT_VERSION = )${cur_build};/\1${build};/" "$PROJECT/project.pbxproj"
+    git commit -am "Update marketing version to ${version}." -m "Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
+    git push -u upstream "$branch"
+    pr_url=$(gh pr create --repo "$UPSTREAM_REPO" --base arc --head "$branch" \
+      --title "Update marketing version to ${version}." \
+      --body "Version and build bump for the App Store and notarized release (${version}, build ${build}).")
+    gh pr merge "$pr_url" --repo "$UPSTREAM_REPO" --squash
+    git fetch upstream --quiet
+    git checkout --detach upstream/arc
+  fi
   git submodule update --init --recursive
 fi
 sha=$(git rev-parse HEAD)
