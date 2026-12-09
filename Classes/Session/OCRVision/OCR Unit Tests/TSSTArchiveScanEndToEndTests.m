@@ -11,6 +11,8 @@
 
 #import <XCTest/XCTest.h>
 #import "TSSTSessionWindowController.h"
+#import "TSSTPage.h"
+#import "TSSTPage+CoreDataProperties.h"
 #import "SimpleComicAppDelegate.h"
 #import "TSSTManagedSession.h"
 
@@ -60,8 +62,8 @@
 	XCTAssertEqual(self.session.pendingScanCount, 0u);
 }
 
-// Find's recognition runs off the main thread, on the queue page OCR uses,
-// and always reports back on main, cancelled or not.
+// Find reads and recognizes a page off the main thread, and always reports
+// back on main, cancelled or not.
 - (void)testFindRecognitionIsQueuedAndReportsOnMain
 {
 	[self.delegate addFileURLs: @[[self fixture: @"jj-4pages.cb7"]] toSession: self.session];
@@ -72,12 +74,16 @@
 	{
 		XCTestExpectation *done = [self expectationWithDescription: @"find"];
 		__block BOOL reported = NO;
+		TSSTPage *page = [controller.pageController.arrangedObjects firstObject]; // the one with text
+		page.width = 0; // reading the page here would set it
 		[controller observationsForFindIndex: 0 completion: ^(NSArray *pieces) {
 			XCTAssertTrue(NSThread.isMainThread);
+			if (!cancel.boolValue) { XCTAssertGreaterThan(pieces.count, 0u); }
 			reported = YES;
 			[done fulfill];
 		}];
 		XCTAssertFalse(reported);
+		XCTAssertEqual(page.width, 0);
 		if (cancel.boolValue) { [controller cancelObservations]; }
 		[self waitForExpectations: @[done] timeout: 60];
 	}
