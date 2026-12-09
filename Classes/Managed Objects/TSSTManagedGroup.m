@@ -1797,10 +1797,9 @@ static void TSSTFinishBuild(NSCondition *lock, BOOL *building, void (^publish)(v
 		return [zi nameOfEntry: (NSUInteger)index];
 	}
 	// Only try the streaming XAD backend for archives that actually use
-	// it (top-level RAR/7z, progressive or restored). Nested archives
-	// always have `instance` (an XADArchive) set by
-	// -applyScanRecordHeader: instead -- building a parser here for them
-	// would silently abandon that already-built backend.
+	// it (RAR/7z, progressive, restored or solid). Archives with an
+	// `instance` (an XADArchive) set by -applyScanRecordHeader: keep it --
+	// building a parser for them would abandon that already-built backend.
 	if (!instance && index >= 0)
 	{
 		TSSTXADArchiveSource *xad = self.xadSource;
@@ -1988,10 +1987,10 @@ static void TSSTFinishBuild(NSCondition *lock, BOOL *building, void (^publish)(v
 	// progressive scan, or lazily rebuilt here after session restore.
 	// -dataForEntry: is thread-safe and blocks appropriately whether the
 	// parse is still running (progressive open) or already finished
-	// (restore, or a later re-read). Gated on `instance == nil`: nested
-	// archives always have `instance` (an XADArchive) set by
-	// -applyScanRecordHeader: instead, and must keep using it rather
-	// than silently getting a second, independent parser here.
+	// (restore, or a later re-read), and solid archives found by a scan.
+	// Gated on `instance == nil`: an archive that -applyScanRecordHeader:
+	// gave an XADArchive must keep using it rather than silently getting a
+	// second, independent parser here.
 	TSSTXADArchiveSource *xadSource = (solidDirectory || instance) ? nil : self.xadSource;
 	if (xadSource && index >= 0)
 	{

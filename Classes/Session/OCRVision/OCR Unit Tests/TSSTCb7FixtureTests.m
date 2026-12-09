@@ -15,6 +15,7 @@
 #import "TSSTPageDecodeCache.h"
 #import "TSSTXADArchiveSource.h"
 #import "TSSTArchiveByteSource.h"
+#import "TSSTTestFixtures.h"
 
 @interface TSSTSessionWindowController (PageReadinessTesting)
 - (BOOL)pageIsSafeToInspectSynchronously:(nullable TSSTPage *)page;
@@ -202,33 +203,44 @@
 	[self closeController:controller];
 }
 
-// A solid comic found in an opened folder is listed by XADArchive, but reads
-// and unpacks like one opened directly, and the progress bar hears of it.
-- (void)testSolidArchiveInAFolderIsUnpackedOnce {
+// Solid comics found in an opened folder or inside another archive are listed
+// by XADArchive, but read and unpack like one opened directly, and the
+// progress bar hears of it.
+- (void)testSolidArchivesFoundBySearchingAreUnpackedOnce {
 	NSURL *folder = [[NSURL fileURLWithPath:NSTemporaryDirectory()] URLByAppendingPathComponent:NSUUID.UUID.UUIDString];
-	XCTAssertTrue([NSFileManager.defaultManager createDirectoryAtURL:folder withIntermediateDirectories:YES attributes:nil error:NULL]);
 	[self addTeardownBlock:^{ [NSFileManager.defaultManager removeItemAtURL:folder error:NULL]; }];
-	XCTAssertTrue([NSFileManager.defaultManager copyItemAtURL:[self fixture:@"jj-solid.cb7"] toURL:[folder URLByAppendingPathComponent:@"jj-solid.cb7"] error:NULL]);
+	// What to open, and the solid archive its pages come from.
+	NSMutableArray<NSArray<NSURL *> *> *cases = [NSMutableArray array];
+	for (NSURL *comic in @[[self fixture:@"jj-solid.cb7"], [TSSTTestFixtures fixtureNamed:@"jj-rar4-solid.cbr"], [TSSTTestFixtures fixtureNamed:@"jj-rar5-solid.cbr"]]) {
+		NSURL *parent = [folder URLByAppendingPathComponent:comic.lastPathComponent.stringByDeletingPathExtension];
+		XCTAssertTrue([NSFileManager.defaultManager createDirectoryAtURL:parent withIntermediateDirectories:YES attributes:nil error:NULL]);
+		XCTAssertTrue([NSFileManager.defaultManager copyItemAtURL:comic toURL:[parent URLByAppendingPathComponent:comic.lastPathComponent] error:NULL]);
+		[cases addObject:@[parent, comic]];
+	}
+	[cases addObject:@[[self fixture:@"jj-nested-solid.cbz"], [self fixture:@"jj-solid.cb7"]]];
 
 	SimpleComicAppDelegate *delegate = (SimpleComicAppDelegate *)NSApp.delegate;
-	TSSTManagedSession *session = [delegate newSessionWithFileURLs:@[folder]];
-	TSSTSessionWindowController *controller = [self openController:session];
-	NSArray<TSSTPage *> *pages = controller.pageController.arrangedObjects;
-	XCTAssertEqual(pages.count, 4u);
-	XADArchive *archive = [[XADArchive alloc] initWithFileURL:[self fixture:@"jj-solid.cb7"] delegate:nil error:NULL];
-	for (TSSTPage *page in pages.reverseObjectEnumerator) {
-		XCTAssertEqualObjects(page.pageData, [archive contentsOfEntry:page.index.integerValue]);
-	}
-	TSSTXADArchiveSource *source = [(id)pages.lastObject.group valueForKey:@"builtXADSource"];
-	XCTAssertTrue(source.unpacksSolidEntries);
+	for (NSArray<NSURL *> *openedAndComic in cases) {
+		NSString *name = openedAndComic[0].lastPathComponent;
+		TSSTManagedSession *session = [delegate newSessionWithFileURLs:@[openedAndComic[0]]];
+		TSSTSessionWindowController *controller = [self openController:session];
+		NSArray<TSSTPage *> *pages = controller.pageController.arrangedObjects;
+		XCTAssertGreaterThan(pages.count, 1u, @"%@", name);
+		XADArchive *archive = [[XADArchive alloc] initWithFileURL:openedAndComic[1] delegate:nil error:NULL];
+		for (TSSTPage *page in pages.reverseObjectEnumerator) {
+			XCTAssertEqualObjects(page.pageData, [archive contentsOfEntry:page.index.integerValue], @"%@", name);
+		}
+		TSSTXADArchiveSource *source = [(id)pages.lastObject.group valueForKey:@"builtXADSource"];
+		XCTAssertTrue(source.unpacksSolidEntries, @"%@", name);
 
-	NSIndexSet *all = [NSIndexSet indexSetWithIndexesInRange:NSMakeRange(0, 4)];
-	NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:30];
-	while (![[controller valueForKeyPath:@"progressBar.bufferedIndexes"] isEqual:all] && deadline.timeIntervalSinceNow > 0) {
-		[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
+		NSIndexSet *all = [NSIndexSet indexSetWithIndexesInRange:NSMakeRange(0, pages.count)];
+		NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:30];
+		while (![[controller valueForKeyPath:@"progressBar.bufferedIndexes"] isEqual:all] && deadline.timeIntervalSinceNow > 0) {
+			[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
+		}
+		XCTAssertEqualObjects([controller valueForKeyPath:@"progressBar.bufferedIndexes"], all, @"%@", name);
+		[self closeController:controller];
 	}
-	XCTAssertEqualObjects([controller valueForKeyPath:@"progressBar.bufferedIndexes"], all);
-	[self closeController:controller];
 }
 
 - (void)testNonSolidArchiveIsNotUnpacked {
