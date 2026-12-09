@@ -159,6 +159,7 @@ NSErrorDomain const OCRVisionDomain = @"OCRVisionDomain";
 		self.activeTextRequest = textRequest;
 		if (self.cancelled)
 		{
+			[self callCompletion:completion observations:@[] error:[NSError errorWithDomain:NSCocoaErrorDomain code:NSUserCancelledError userInfo:nil]];
 			return;
 		}
 		if (![handler performRequests:@[textRequest] error:&error])
