@@ -13,3 +13,4 @@ Built with `7zz a` from Public-Domain-Comic-Jessie-James.cbz pages (JJ1p01..JJ1p
 | jj-encrypted.cb7 | `-ms=on -pjessie` | encrypted solid archive; never unpacked to disk |
 | jj-solid-7z.cbz | `-t7z -ms=on` | solid 7-Zip named as a zip |
 | jj-4pages-7z.cbz | `-t7z -ms=off` | non-solid 7-Zip named as a zip |
+| jj-nested-solid.cbz | `zip -0` of jj-solid.cb7 | solid archive inside an archive |
