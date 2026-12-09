@@ -1613,7 +1613,8 @@ NSString * const SCMouseDragNotification = @"SCMouseDragNotification";
 - (nullable NSImage *)decodedImageForPage:(nullable TSSTPage *)page
 {
 	NSImage * image = [[TSSTPageDecodeCache sharedCache] imageForPage: page];
-	if (image && page.aspectRatio == 0 && image.size.height > 0)
+	// A load can finish after the comic was closed and its pages deleted.
+	if (image && !page.isDeleted && page.managedObjectContext && page.aspectRatio == 0 && image.size.height > 0)
 	{
 		page.width = image.size.width;
 		page.height = image.size.height;
