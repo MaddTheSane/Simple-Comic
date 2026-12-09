@@ -9,6 +9,8 @@
 #import <XADMaster/XADPath.h>
 #import <XADMaster/XADString.h>
 
+#include <unistd.h>
+
 NSErrorDomain const TSSTXADArchiveSourceErrorDomain = @"TSSTXADArchiveSourceErrorDomain";
 
 static const NSUInteger kBatchEntryCount = 16;
@@ -141,6 +143,7 @@ static const NSTimeInterval kBatchInterval = 0.1;
 @end
 
 @interface TSSTXADArchiveSource () <XADArchiveParserDelegate>
+@property (atomic, readwrite) BOOL unpacksSolidEntries;
 @end
 
 @implementation TSSTXADArchiveSource
@@ -160,6 +163,13 @@ static const NSTimeInterval kBatchInterval = 0.1;
 	/// Serializes direct (post-parse) extraction, since the parser itself
 	/// isn't reentrant.
 	NSLock *_extractionLock;
+	// Solid archives: entries unpacked so far, guarded by _unpackCondition.
+	NSCondition *_unpackCondition;
+	NSMutableDictionary<NSNumber *, NSValue *> *_unpackedRanges; // in _unpackFile
+	NSUInteger _nextToUnpack;
+	BOOL _unpacking;
+	int _unpackFile;
+
 	/// parsing thread only; set by `-parseWithEntryBatchHandler:`.
 	BOOL _servicesRequestsWhileParsing;
 	/// parsing thread only; wall time spent extracting mid-walk.
@@ -228,6 +238,9 @@ static const NSTimeInterval kBatchInterval = 0.1;
 		_entryDicts = [NSMutableArray array];
 		_pendingRequests = [NSMutableArray array];
 		_extractionLock = [NSLock new];
+		_unpackCondition = [NSCondition new];
+		_unpackedRanges = [NSMutableDictionary dictionary];
+		_unpackFile = -1;
 		_currentBatch = [NSMutableArray array];
 		_password = [password copy];
 
@@ -300,6 +313,9 @@ static const NSTimeInterval kBatchInterval = 0.1;
 	_parseError = success ? nil : (error ?: [NSError errorWithDomain: TSSTXADArchiveSourceErrorDomain code: TSSTXADArchiveSourceErrorExtraction userInfo: nil]);
 	[_condition broadcast];
 	[_condition unlock];
+
+	// Before the final batch, so its receiver already sees what is solid.
+	[self startUnpackingIfSolid];
 
 	if (_batchHandler) {
 		_batchHandler(@[], YES, success ? nil : _parseError);
@@ -602,6 +618,99 @@ static const NSTimeInterval kBatchInterval = 0.1;
 	return YES;
 }
 
+#pragma mark - Unpacking solid archives
+
+- (void)dealloc
+{
+	if (_unpackFile >= 0) { close(_unpackFile); }
+}
+
+/// Starts the one pass over a solid archive. Call once the parse is over.
+- (void)startUnpackingIfSolid
+{
+	NSMutableSet *streams = [NSMutableSet set];
+	BOOL solid = NO;
+	for (NSDictionary *dict in _entryDicts) {
+		// Encrypted entries could prompt for a password from the background.
+		if ([dict[XADIsEncryptedKey] boolValue]) { return; }
+		id stream = dict[XADSolidObjectKey];
+		if (!stream) { continue; }
+		if ([streams containsObject: stream]) { solid = YES; }
+		[streams addObject: stream];
+	}
+	if (!solid) { return; }
+
+	// Unlinked at once: the space comes back however the app exits.
+	char *path = strdup([NSTemporaryDirectory() stringByAppendingPathComponent: @"sc-solid-XXXXXX"].fileSystemRepresentation);
+	int file = mkstemp(path);
+	if (file >= 0) { unlink(path); }
+	free(path);
+	if (file < 0) { return; }
+
+	_unpackFile = file;
+	_unpacking = YES;
+	self.unpacksSolidEntries = YES;
+	__weak typeof(self) weakSelf = self;
+	dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+		off_t end = 0;
+		BOOL more = YES;
+		while (more) {
+			@autoreleasepool {
+				// Held for one entry at a time, so closing the comic stops the pass.
+				more = [weakSelf unpackNextEntryAt: &end];
+			}
+		}
+	});
+}
+
+- (BOOL)unpackNextEntryAt:(off_t *)end
+{
+	NSUInteger index = _nextToUnpack; // only this pass writes it
+	NSData *data = nil;
+	if (index < _entryDicts.count && ![_entryDicts[index][XADIsDirectoryKey] boolValue]) {
+		[_extractionLock lock];
+		data = [self extractDictionary: _entryDicts[index] error: NULL];
+		[_extractionLock unlock];
+	}
+	// A full disk ends the pass; later entries are then extracted on demand.
+	BOOL written = !data || pwrite(_unpackFile, data.bytes, data.length, *end) == (ssize_t)data.length;
+
+	[_unpackCondition lock];
+	if (data && written) {
+		_unpackedRanges[@(index)] = [NSValue valueWithRange: NSMakeRange((NSUInteger)*end, data.length)];
+		*end += data.length;
+	}
+	_nextToUnpack = index + 1;
+	_unpacking = written && _nextToUnpack < _entryDicts.count;
+	BOOL more = _unpacking;
+	[_unpackCondition broadcast];
+	[_unpackCondition unlock];
+	return more;
+}
+
+- (BOOL)isEntryUnpacked:(NSUInteger)index
+{
+	[_unpackCondition lock];
+	BOOL unpacked = _unpackedRanges[@(index)] != nil;
+	[_unpackCondition unlock];
+	return unpacked;
+}
+
+/// The unpacked bytes of an entry, waiting while the pass has yet to reach
+/// it. `nil` when there is no pass or it couldn't produce this entry.
+- (nullable NSData *)unpackedDataForEntry:(NSUInteger)index
+{
+	[_unpackCondition lock];
+	while (_unpacking && _nextToUnpack <= index) { [_unpackCondition wait]; }
+	NSValue *value = _unpackedRanges[@(index)];
+	[_unpackCondition unlock];
+	if (!value) { return nil; }
+
+	NSRange range = value.rangeValue;
+	NSMutableData *data = [NSMutableData dataWithLength: range.length];
+	return pread(_unpackFile, data.mutableBytes, range.length, (off_t)range.location) == (ssize_t)range.length ? data : nil;
+}
+
 #pragma mark - Extraction
 
 /// Not thread-safe on its own -- caller must ensure only one thread ever
@@ -691,6 +800,11 @@ static const NSTimeInterval kBatchInterval = 0.1;
 	// as we serialize with any other post-parse caller.
 	NSDictionary *dict = _entryDicts[index];
 	[_condition unlock];
+
+	NSData *unpacked = [self unpackedDataForEntry: index];
+	if (unpacked) {
+		return unpacked;
+	}
 
 	[_extractionLock lock];
 	NSData *data = [self extractDictionary: dict error: error];

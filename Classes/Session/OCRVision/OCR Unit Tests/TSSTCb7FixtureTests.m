@@ -13,6 +13,8 @@
 #import "TSSTPage.h"
 #import "TSSTPage+CoreDataProperties.h"
 #import "TSSTPageDecodeCache.h"
+#import "TSSTXADArchiveSource.h"
+#import "TSSTArchiveByteSource.h"
 
 @interface TSSTSessionWindowController (PageReadinessTesting)
 - (BOOL)pageIsSafeToInspectSynchronously:(nullable TSSTPage *)page;
@@ -75,7 +77,7 @@
 // so the window must not do that on the main thread when turning pages.
 - (void)testSevenZipPagesAreNotReadOnTheMainThread {
 	SimpleComicAppDelegate *delegate = (SimpleComicAppDelegate *)NSApp.delegate;
-	TSSTManagedSession *session = [delegate newSessionWithFileURLs:@[[self fixture:@"jj-solid.cb7"]]];
+	TSSTManagedSession *session = [delegate newSessionWithFileURLs:@[[self fixture:@"jj-4pages.cb7"]]];
 	TSSTSessionWindowController *controller = [[TSSTSessionWindowController alloc] initWithSession:session];
 	(void)controller.window;
 	NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:30];
@@ -108,6 +110,33 @@
 	[controller.window orderOut:nil];
 	[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.5]];
 	[delegate.managedObjectContext deleteObject:session];
+}
+
+// A solid archive is decompressed once; after that any page, in any order,
+// comes from the unpacked copy.
+- (void)testSolidArchiveIsUnpackedOnce {
+	NSURL *url = [self fixture:@"jj-solid.cb7"];
+	TSSTXADArchiveSource *source = [[TSSTXADArchiveSource alloc] initWithByteSource:[TSSTFileByteSource sourceWithFileURL:url error:NULL]
+																			   name:url.lastPathComponent path:url.path
+																		   password:nil passwordProvider:nil error:NULL];
+	XCTAssertTrue([source parseWithEntryBatchHandler:^(NSArray<TSSTXADArchiveEntry *> *batch, BOOL isFinal, NSError *error) {}]);
+	XCTAssertTrue(source.unpacksSolidEntries);
+
+	XADArchive *archive = [[XADArchive alloc] initWithFileURL:url delegate:nil error:NULL];
+	// Last page first: it has to wait for the pass, the others are behind it.
+	for (NSNumber *entry in [self imageEntriesIn:archive].reverseObjectEnumerator) {
+		XCTAssertEqualObjects([source dataForEntry:entry.unsignedIntegerValue error:NULL], [archive contentsOfEntry:entry.integerValue]);
+		XCTAssertTrue([source isEntryUnpacked:entry.unsignedIntegerValue]);
+	}
+}
+
+- (void)testNonSolidArchiveIsNotUnpacked {
+	NSURL *url = [self fixture:@"jj-4pages.cb7"];
+	TSSTXADArchiveSource *source = [[TSSTXADArchiveSource alloc] initWithByteSource:[TSSTFileByteSource sourceWithFileURL:url error:NULL]
+																			   name:url.lastPathComponent path:url.path
+																		   password:nil passwordProvider:nil error:NULL];
+	XCTAssertTrue([source parseWithEntryBatchHandler:^(NSArray<TSSTXADArchiveEntry *> *batch, BOOL isFinal, NSError *error) {}]);
+	XCTAssertFalse(source.unpacksSolidEntries);
 }
 
 @end
