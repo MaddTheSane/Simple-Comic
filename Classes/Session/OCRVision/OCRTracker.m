@@ -551,7 +551,7 @@ static NSOperationQueue *OCRPageQueue(void)
 ///
 /// Since this will affect the U.I., sets state on the main thread.
 /// @param results the OCR's results object.
-- (void)ocrDidFinish:(id<OCRVisionResults>)results ocr:(OCRVision *)ocr image:(NSImage *)image index:(NSInteger)index
+- (void)ocrDidFinish:(id<OCRVisionResults>)results image:(NSImage *)image index:(NSInteger)index
 {
 	NSArray *textPieces = @[];
 	NSError *error = results.ocrError;
@@ -562,7 +562,7 @@ static NSOperationQueue *OCRPageQueue(void)
 	dispatch_async(dispatch_get_main_queue(), ^{
 		OCRDatum *datum = self.datums[index];
 		// The page has changed since this request was made.
-		if (datum.activeOCR != ocr) {
+		if ((id)datum.activeOCR != results) { // `results` is the OCRVision itself
 			return;
 		}
 		datum.activeOCR = nil;
@@ -593,8 +593,7 @@ static NSOperationQueue *OCRPageQueue(void)
 				return;
 			}
 			[ocrVision ocrImage:image completion:^(id<OCRVisionResults> _Nonnull complete) {
-				// `complete` is ocrVision itself.
-				[weakSelf ocrDidFinish:complete ocr:(OCRVision *)complete image:image index:index];
+				[weakSelf ocrDidFinish:complete image:image index:index];
 			}];
 		}];
 		datum.activeOCR = ocrVision;

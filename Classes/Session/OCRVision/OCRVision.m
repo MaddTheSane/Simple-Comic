@@ -26,6 +26,8 @@ NSErrorDomain const OCRVisionDomain = @"OCRVisionDomain";
 ///
 /// Assumes caller will create a new OCRVision for each image to analyze.
 @property(nullable) VNRecognizeTextRequest *activeTextRequest;
+/// Set by -cancel, which can arrive before there is a request to cancel.
+@property BOOL cancelled;
 
 @property(readwrite) NSArray<VNRecognizedTextObservation *> *textObservations;
 @property(readwrite, nullable, setter=setOCRError:) NSError *ocrError;
@@ -155,6 +157,10 @@ NSErrorDomain const OCRVisionDomain = @"OCRVisionDomain";
 		NSError *error = nil;
 		VNImageRequestHandler *handler = [[VNImageRequestHandler alloc] initWithCGImage:cgImage options:@{}];
 		self.activeTextRequest = textRequest;
+		if (self.cancelled)
+		{
+			return;
+		}
 		if (![handler performRequests:@[textRequest] error:&error])
 		{
 			[weakSelf callCompletion:completion observations:@[] error:error];
@@ -189,6 +195,7 @@ NSErrorDomain const OCRVisionDomain = @"OCRVisionDomain";
 
 - (void)cancel
 {
+	self.cancelled = YES;
 	[self.activeTextRequest cancel];
 }
 
