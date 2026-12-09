@@ -189,8 +189,12 @@ static NSSize monospaceCharacterSize;
 
 - (void)setOwnSizeInfoWithData:(NSData *)imageData
 {
-	NSSize imageSize = [TSSTPage pixelSizeOfImageData: imageData];
-	if(!NSEqualSizes(NSZeroSize, imageSize))
+	[self setOwnSizeInfo: [TSSTPage pixelSizeOfImageData: imageData]];
+}
+
+- (void)setOwnSizeInfo:(NSSize)imageSize
+{
+	if(imageSize.width > 0 && imageSize.height > 0)
 	{
 		self.width = imageSize.width;
 		self.height = imageSize.height;

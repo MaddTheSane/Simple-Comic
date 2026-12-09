@@ -231,6 +231,12 @@ static TSSTScanEntryClass TSSTClassifyScanEntryName(NSString *fileName)
 /// YES when every entry a scan must read (nested archives/PDFs) can be
 /// extracted by the zip index; otherwise the scan falls back to XAD, which
 /// also handles non-zip formats and solid archives.
+/// Whether `zi` reads this entry directly, without the XAD backend.
+static BOOL TSSTZipIndexCanRead(TSSTZipIndex * _Nullable zi, NSInteger index)
+{
+	return zi && index >= 0 && (NSUInteger)index < zi.numberOfEntries && [zi canExtractEntry: (NSUInteger)index];
+}
+
 static BOOL TSSTZipIndexCanScan(TSSTZipIndex *zi)
 {
 	if (!zi) { return NO; }
@@ -1921,7 +1927,7 @@ static void TSSTFinishBuild(NSCondition *lock, BOOL *building, void (^publish)(v
 	[_zipIndexLock lock];
 	TSSTZipIndex *zi = (self.solidDirectory || _zipIndexBuilding) ? nil : _zipIndex;
 	[_zipIndexLock unlock];
-	return !(zi && entryIndex >= 0 && (NSUInteger)entryIndex < zi.numberOfEntries && [zi canExtractEntry: (NSUInteger)entryIndex]);
+	return !TSSTZipIndexCanRead(zi, entryIndex);
 }
 
 - (void)requestDataForPageIndex:(NSInteger)index completionHandler:(void(^)(NSData *_Nullable pageData, NSError *_Nullable error))callback
@@ -1932,7 +1938,7 @@ static void TSSTFinishBuild(NSCondition *lock, BOOL *building, void (^publish)(v
 	// archive we can read straight from it -- pread() is safe for
 	// concurrent callers, so no groupLock is needed on this path.
 	TSSTZipIndex *zi = solidDirectory ? nil : self.zipIndex;
-	if (zi && index >= 0 && (NSUInteger)index < zi.numberOfEntries && [zi canExtractEntry: (NSUInteger)index])
+	if (TSSTZipIndexCanRead(zi, index))
 	{
 		NSError *err;
 		imageData = [zi contentsOfEntry: (NSUInteger)index error: &err];

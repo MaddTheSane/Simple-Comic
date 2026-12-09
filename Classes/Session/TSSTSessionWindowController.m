@@ -685,10 +685,13 @@ NSString * const SCMouseDragNotification = @"SCMouseDragNotification";
 /// streaming archive / its bytes are already cached.
 - (BOOL)thumbnailIsAvailableWithoutNetwork:(TSSTPage *)page
 {
-	if (page.thumbnailData || page.text)
-	{
-		return YES;
-	}
+	return page.thumbnailData || page.text || [self pageBytesAreLocal: page];
+}
+
+/// `YES` unless `page`'s bytes are still to be fetched (or unpacked) by its
+/// group. Pages outside an archive are local files.
+- (BOOL)pageBytesAreLocal:(TSSTPage *)page
+{
 	TSSTManagedGroup * group = page.group;
 	if (![group isKindOfClass: [TSSTManagedGroup class]] || page.index == nil)
 	{
@@ -1603,8 +1606,7 @@ NSString * const SCMouseDragNotification = @"SCMouseDragNotification";
 	{
 		return YES; // local file -- disk read is fast
 	}
-	NSInteger entryIndex = page.index.integerValue;
-	return ![group entryIndexRequiresExtraction: entryIndex] && [group isEntryIndexCached: entryIndex];
+	return ![group entryIndexRequiresExtraction: page.index.integerValue] && [self pageBytesAreLocal: page];
 }
 
 /// The pre-decoded image for `page`, or nil. Also records the page's size
@@ -1614,11 +1616,9 @@ NSString * const SCMouseDragNotification = @"SCMouseDragNotification";
 {
 	NSImage * image = [[TSSTPageDecodeCache sharedCache] imageForPage: page];
 	// A load can finish after the comic was closed and its pages deleted.
-	if (image && !page.isDeleted && page.managedObjectContext && page.aspectRatio == 0 && image.size.height > 0)
+	if (image && !page.isDeleted && page.managedObjectContext && page.aspectRatio == 0)
 	{
-		page.width = image.size.width;
-		page.height = image.size.height;
-		page.aspectRatio = image.size.width / image.size.height;
+		[page setOwnSizeInfo: image.size];
 	}
 	return image;
 }
@@ -1896,13 +1896,15 @@ NSString * const SCMouseDragNotification = @"SCMouseDragNotification";
 		};
 	}
 
+	__weak TSSTPage * weakPage = page;
 	[renderer prepareSourceForPageKey: key
 						thumbnailData: existingThumbnailData
 					pageImageProvider: pageImageProvider
 						   completion: ^{
-		if(rendered && !page.isDeleted && page.managedObjectContext && !page.thumbnailData)
+		TSSTPage * strongPage = weakPage;
+		if(rendered && !strongPage.isDeleted && strongPage.managedObjectContext && !strongPage.thumbnailData)
 		{
-			page.thumbnailData = rendered;
+			strongPage.thumbnailData = rendered;
 		}
 		if(completion)
 		{
@@ -1966,7 +1968,7 @@ NSString * const SCMouseDragNotification = @"SCMouseDragNotification";
 		{
 			continue;
 		}
-		if (page.group == nil || ![page.group isKindOfClass: [TSSTManagedGroup class]] || page.index == nil || [(TSSTManagedGroup *)page.group isEntryIndexCached: page.index.integerValue])
+		if ([self pageBytesAreLocal: page])
 		{
 			[candidates addObject: page];
 		}

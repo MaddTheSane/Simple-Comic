@@ -45,6 +45,42 @@
 	return entries;
 }
 
+- (TSSTXADArchiveSource *)parsedSource:(NSString *)name password:(nullable NSString *)password {
+	NSURL *url = [self fixture:name];
+	TSSTXADArchiveSource *source = [[TSSTXADArchiveSource alloc] initWithByteSource:[TSSTFileByteSource sourceWithFileURL:url error:NULL]
+																			   name:url.lastPathComponent path:url.path
+																		   password:password passwordProvider:nil error:NULL];
+	XCTAssertTrue([source parseWithEntryBatchHandler:^(NSArray<TSSTXADArchiveEntry *> *batch, BOOL isFinal, NSError *error) {}], @"%@", name);
+	return source;
+}
+
+// Restored after the test: these are the app's real defaults.
+- (void)useBackgroundMode:(NSInteger)mode {
+	NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+	id previous = [defaults objectForKey:TSSTBackgroundMode];
+	[defaults setInteger:mode forKey:TSSTBackgroundMode];
+	[self addTeardownBlock:^{ [defaults setObject:previous forKey:TSSTBackgroundMode]; }];
+}
+
+- (TSSTSessionWindowController *)openController:(TSSTManagedSession *)session {
+	TSSTSessionWindowController *controller = [[TSSTSessionWindowController alloc] initWithSession:session];
+	(void)controller.window;
+	NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:30];
+	while ((session.loading || session.images.count == 0) && deadline.timeIntervalSinceNow > 0) {
+		[NSRunLoop.currentRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.02]];
+	}
+	[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.5]];
+	return controller;
+}
+
+// What the close button and Cmd-W do; -close alone keeps the session.
+- (void)closeController:(TSSTSessionWindowController *)controller {
+	[(id<NSWindowDelegate>)controller windowShouldClose:controller.window];
+	[controller.window orderOut:nil];
+	[(SimpleComicAppDelegate *)NSApp.delegate saveContext];
+	[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.5]];
+}
+
 // Valid archives list the expected pages and every page the preview selects can be read,
 // including the 25-page boundary of jj-30pages (26 selected: 25 plus the last).
 - (void)testPreviewSelectionReadsRealPages {
@@ -79,13 +115,7 @@
 - (void)testSevenZipPagesAreNotReadOnTheMainThread {
 	SimpleComicAppDelegate *delegate = (SimpleComicAppDelegate *)NSApp.delegate;
 	TSSTManagedSession *session = [delegate newSessionWithFileURLs:@[[self fixture:@"jj-4pages.cb7"]]];
-	TSSTSessionWindowController *controller = [[TSSTSessionWindowController alloc] initWithSession:session];
-	(void)controller.window;
-	NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:30];
-	while ((session.loading || session.images.count == 0) && deadline.timeIntervalSinceNow > 0) {
-		[NSRunLoop.currentRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.02]];
-	}
-	[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.5]];
+	TSSTSessionWindowController *controller = [self openController:session];
 	NSArray<TSSTPage *> *pages = controller.pageController.arrangedObjects;
 	XCTAssertEqual(pages.count, 4u);
 	TSSTPage *page = pages.lastObject;
@@ -108,48 +138,23 @@
 	XCTAssertTrue([controller pageIsReadyToDisplaySynchronously:page]);
 	XCTAssertGreaterThan(page.aspectRatio, 0);
 
-	[controller.window orderOut:nil];
-	[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.5]];
-	[delegate.managedObjectContext deleteObject:session];
+	[self closeController:controller];
 }
 
 // A solid archive is decompressed once; after that any page, in any order,
-// comes from the unpacked copy.
+// comes from the unpacked copy. jj-2blocks crosses a block boundary.
 - (void)testSolidArchiveIsUnpackedOnce {
-	NSURL *url = [self fixture:@"jj-solid.cb7"];
-	TSSTXADArchiveSource *source = [[TSSTXADArchiveSource alloc] initWithByteSource:[TSSTFileByteSource sourceWithFileURL:url error:NULL]
-																			   name:url.lastPathComponent path:url.path
-																		   password:nil passwordProvider:nil error:NULL];
-	XCTAssertTrue([source parseWithEntryBatchHandler:^(NSArray<TSSTXADArchiveEntry *> *batch, BOOL isFinal, NSError *error) {}]);
-	XCTAssertTrue(source.unpacksSolidEntries);
-
-	XADArchive *archive = [[XADArchive alloc] initWithFileURL:url delegate:nil error:NULL];
-	// Last page first: it has to wait for the pass, the others are behind it.
-	for (NSNumber *entry in [self imageEntriesIn:archive].reverseObjectEnumerator) {
-		XCTAssertEqualObjects([source dataForEntry:entry.unsignedIntegerValue error:NULL], [archive contentsOfEntry:entry.integerValue]);
-		XCTAssertTrue([source isEntryUnpacked:entry.unsignedIntegerValue]);
-	}
-}
-
-- (TSSTXADArchiveSource *)parsedSource:(NSString *)name password:(nullable NSString *)password {
-	NSURL *url = [self fixture:name];
-	TSSTXADArchiveSource *source = [[TSSTXADArchiveSource alloc] initWithByteSource:[TSSTFileByteSource sourceWithFileURL:url error:NULL]
-																			   name:url.lastPathComponent path:url.path
-																		   password:password passwordProvider:nil error:NULL];
-	XCTAssertTrue([source parseWithEntryBatchHandler:^(NSArray<TSSTXADArchiveEntry *> *batch, BOOL isFinal, NSError *error) {}], @"%@", name);
-	return source;
-}
-
-// A solid archive with more than one block unpacks across the boundary.
-- (void)testSolidArchiveWithSeveralBlocksIsUnpacked {
-	TSSTXADArchiveSource *source = [self parsedSource:@"jj-2blocks.cb7" password:nil];
-	XCTAssertTrue(source.unpacksSolidEntries);
-	XADArchive *archive = [[XADArchive alloc] initWithFileURL:[self fixture:@"jj-2blocks.cb7"] delegate:nil error:NULL];
-	NSArray<NSNumber *> *entries = [self imageEntriesIn:archive];
-	XCTAssertEqual(entries.count, 4u);
-	for (NSNumber *entry in entries.reverseObjectEnumerator) {
-		XCTAssertEqualObjects([source dataForEntry:entry.unsignedIntegerValue error:NULL], [archive contentsOfEntry:entry.integerValue]);
-		XCTAssertTrue([source isEntryUnpacked:entry.unsignedIntegerValue]);
+	for (NSString *name in @[@"jj-solid.cb7", @"jj-2blocks.cb7"]) {
+		TSSTXADArchiveSource *source = [self parsedSource:name password:nil];
+		XCTAssertTrue(source.unpacksSolidEntries, @"%@", name);
+		XADArchive *archive = [[XADArchive alloc] initWithFileURL:[self fixture:name] delegate:nil error:NULL];
+		NSArray<NSNumber *> *entries = [self imageEntriesIn:archive];
+		XCTAssertEqual(entries.count, 4u, @"%@", name);
+		// Last page first: it has to wait for the pass, the others are behind it.
+		for (NSNumber *entry in entries.reverseObjectEnumerator) {
+			XCTAssertEqualObjects([source dataForEntry:entry.unsignedIntegerValue error:NULL], [archive contentsOfEntry:entry.integerValue], @"%@", name);
+			XCTAssertTrue([source isEntryUnpacked:entry.unsignedIntegerValue], @"%@", name);
+		}
 	}
 }
 
@@ -197,32 +202,8 @@
 	[self closeController:controller];
 }
 
-- (TSSTSessionWindowController *)openController:(TSSTManagedSession *)session {
-	TSSTSessionWindowController *controller = [[TSSTSessionWindowController alloc] initWithSession:session];
-	(void)controller.window;
-	NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:30];
-	while ((session.loading || session.images.count == 0) && deadline.timeIntervalSinceNow > 0) {
-		[NSRunLoop.currentRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.02]];
-	}
-	[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.5]];
-	return controller;
-}
-
-// What the close button and Cmd-W do; -close alone keeps the session.
-- (void)closeController:(TSSTSessionWindowController *)controller {
-	[(id<NSWindowDelegate>)controller windowShouldClose:controller.window];
-	[controller.window orderOut:nil];
-	[(SimpleComicAppDelegate *)NSApp.delegate saveContext];
-	[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.5]];
-}
-
 - (void)testNonSolidArchiveIsNotUnpacked {
-	NSURL *url = [self fixture:@"jj-4pages.cb7"];
-	TSSTXADArchiveSource *source = [[TSSTXADArchiveSource alloc] initWithByteSource:[TSSTFileByteSource sourceWithFileURL:url error:NULL]
-																			   name:url.lastPathComponent path:url.path
-																		   password:nil passwordProvider:nil error:NULL];
-	XCTAssertTrue([source parseWithEntryBatchHandler:^(NSArray<TSSTXADArchiveEntry *> *batch, BOOL isFinal, NSError *error) {}]);
-	XCTAssertFalse(source.unpacksSolidEntries);
+	XCTAssertFalse([self parsedSource:@"jj-4pages.cb7" password:nil].unpacksSolidEntries);
 }
 
 - (void)testUnpackingLeavesDiskSpaceFree {
@@ -233,34 +214,17 @@
 	XCTAssertFalse([TSSTXADArchiveSource canUnpackBytes:1 availableCapacity:0]);
 }
 
-// Restored after the test: these are the app's real defaults.
-- (void)useBackgroundMode:(NSInteger)mode {
-	NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
-	id previous = [defaults objectForKey:TSSTBackgroundMode];
-	[defaults setInteger:mode forKey:TSSTBackgroundMode];
-	[self addTeardownBlock:^{ [defaults setObject:previous forKey:TSSTBackgroundMode]; }];
-}
-
 - (void)testClosingAComicFreesTheUnpackedCopy {
 	[self useBackgroundMode:TSSTBackgroundModeBlurredEdges]; // prefetches while closing
 	SimpleComicAppDelegate *delegate = (SimpleComicAppDelegate *)NSApp.delegate;
 	TSSTManagedSession *session = [delegate newSessionWithFileURLs:@[[self fixture:@"jj-solid.cb7"]]];
-	TSSTSessionWindowController *controller = [[TSSTSessionWindowController alloc] initWithSession:session];
-	(void)controller.window;
-	NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:30];
-	while ((session.loading || session.images.count == 0) && deadline.timeIntervalSinceNow > 0) {
-		[NSRunLoop.currentRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.02]];
-	}
+	TSSTSessionWindowController *controller = [self openController:session];
 	TSSTPage *page = [controller.pageController.arrangedObjects lastObject];
 	TSSTXADArchiveSource *source = [(id)page.group valueForKey:@"builtXADSource"];
 	XCTAssertNotNil([source dataForEntry:page.index.unsignedIntegerValue error:NULL]);
 	XCTAssertGreaterThan(source.unpackedFileSize, 0u);
 
-	// What the close button and Cmd-W do; -close alone keeps the session.
-	[(id<NSWindowDelegate>)controller windowShouldClose:controller.window];
-	[controller.window orderOut:nil];
-	[delegate saveContext];
-	[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.5]];
+	[self closeController:controller];
 	XCTAssertEqual(source.unpackedFileSize, 0u);
 }
 

@@ -51,6 +51,8 @@ NS_ASSUME_NONNULL_BEGIN
 @property (readonly, copy) NSString *name;
 @property (readonly) BOOL shouldDisplayAlone;
 - (void)setOwnSizeInfoWithData:(NSData *)imageData;
+/// Records the page's size and aspect ratio; ignores an empty size.
+- (void)setOwnSizeInfo:(NSSize)imageSize;
 
 /// Pixel size of encoded image data: the header size if ImageIO can read it,
 /// otherwise the size from decoding the image. `NSZeroSize` if neither works.
