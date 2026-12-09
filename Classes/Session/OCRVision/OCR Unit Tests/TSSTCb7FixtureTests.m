@@ -19,6 +19,7 @@
 @interface TSSTSessionWindowController (PageReadinessTesting)
 - (BOOL)pageIsSafeToInspectSynchronously:(nullable TSSTPage *)page;
 - (BOOL)pageIsReadyToDisplaySynchronously:(nullable TSSTPage *)page;
+- (void)prepareEdgeBlurSourceForPage:(TSSTPage *)page completion:(nullable void (^)(void))completion;
 @end
 
 @interface TSSTCb7FixtureTests : XCTestCase
@@ -176,6 +177,26 @@
 	}
 }
 
+// The blurred-edge source is rendered off the main thread, so the managed
+// page may only be written once back on it.
+- (void)testBlurSourceStoresTheThumbnailOnTheMainThread {
+	SimpleComicAppDelegate *delegate = (SimpleComicAppDelegate *)NSApp.delegate;
+	[self useBackgroundMode:TSSTBackgroundModeSolid]; // no prefetch of its own
+	TSSTManagedSession *session = [delegate newSessionWithFileURLs:@[[self fixture:@"jj-4pages-7z.cbz"]]];
+	TSSTSessionWindowController *controller = [self openController:session];
+	TSSTPage *page = [controller.pageController.arrangedObjects lastObject];
+	page.thumbnailData = nil;
+	XCTAssertNotNil(page.pageData); // local now, so the prefetch takes it
+
+	XCTestExpectation *prepared = [self expectationWithDescription:@"prepared"];
+	[controller prepareEdgeBlurSourceForPage:page completion:^{ [prepared fulfill]; }];
+	[NSThread sleepForTimeInterval:1]; // the main queue can't run meanwhile
+	XCTAssertNil(page.thumbnailData);
+	[self waitForExpectations:@[prepared] timeout:30];
+	XCTAssertNotNil(page.thumbnailData);
+	[self closeController:controller];
+}
+
 - (TSSTSessionWindowController *)openController:(TSSTManagedSession *)session {
 	TSSTSessionWindowController *controller = [[TSSTSessionWindowController alloc] initWithSession:session];
 	(void)controller.window;
@@ -212,7 +233,16 @@
 	XCTAssertFalse([TSSTXADArchiveSource canUnpackBytes:1 availableCapacity:0]);
 }
 
+// Restored after the test: these are the app's real defaults.
+- (void)useBackgroundMode:(NSInteger)mode {
+	NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+	id previous = [defaults objectForKey:TSSTBackgroundMode];
+	[defaults setInteger:mode forKey:TSSTBackgroundMode];
+	[self addTeardownBlock:^{ [defaults setObject:previous forKey:TSSTBackgroundMode]; }];
+}
+
 - (void)testClosingAComicFreesTheUnpackedCopy {
+	[self useBackgroundMode:TSSTBackgroundModeBlurredEdges]; // prefetches while closing
 	SimpleComicAppDelegate *delegate = (SimpleComicAppDelegate *)NSApp.delegate;
 	TSSTManagedSession *session = [delegate newSessionWithFileURLs:@[[self fixture:@"jj-solid.cb7"]]];
 	TSSTSessionWindowController *controller = [[TSSTSessionWindowController alloc] initWithSession:session];
