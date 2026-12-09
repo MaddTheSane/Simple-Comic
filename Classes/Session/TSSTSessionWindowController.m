@@ -1853,14 +1853,12 @@ NSString * const SCMouseDragNotification = @"SCMouseDragNotification";
 }
 
 
-/*!	Ensures a small (256px) decoded blur source is cached for `page`,
-	following the app's existing off-main thumbnail precedent: if
-	`page.thumbnailData` already exists, decoding it touches nothing but the
-	data itself off the main thread; if it doesn't, `page.thumbnail` (which
-	itself reads/writes the managed `thumbnailData` attribute) is called off
-	the main thread exactly the way TSSTThumbnailItemView already does for
-	the Touch Bar strip. Pages that would have to be fetched over the network
-	are skipped. `completion` runs on the main queue. */
+/*!	Ensures a small (256px) decoded blur source is cached for `page`. A
+	stored `thumbnailData` is decoded as is; otherwise the page is read and
+	scaled off the main thread from a snapshot, which never touches `page`,
+	and the result is stored on main if the comic is still open. Pages that
+	would have to be fetched over the network are skipped. `completion` runs
+	on the main queue. */
 - (void)prepareEdgeBlurSourceForPage:(TSSTPage *)page completion:(void (^)(void))completion
 {
 	TSSTEdgeBlurRenderer * renderer = [TSSTEdgeBlurRenderer sharedRenderer];
@@ -1881,15 +1879,36 @@ NSString * const SCMouseDragNotification = @"SCMouseDragNotification";
 		// source is prepared once the page has been loaded (or is current).
 		return;
 	}
-	__weak TSSTPage * weakPage = page;
-	NSImage * (^pageImageProvider)(void) = existingThumbnailData ? nil : ^NSImage * {
-		return weakPage.thumbnail;
-	};
+	if(!existingThumbnailData && page.text)
+	{
+		(void)page.thumbnail; // text pages render on main
+		existingThumbnailData = page.thumbnailData;
+	}
+
+	__block NSData * rendered = nil;
+	NSImage * (^pageImageProvider)(void) = nil;
+	if(!existingThumbnailData)
+	{
+		TSSTPageDataSnapshot * snapshot = [page dataSnapshot];
+		pageImageProvider = ^NSImage * {
+			rendered = [TSSTPage thumbnailDataForSnapshot: snapshot];
+			return rendered ? [[NSImage alloc] initWithData: rendered] : nil;
+		};
+	}
 
 	[renderer prepareSourceForPageKey: key
 						thumbnailData: existingThumbnailData
 					pageImageProvider: pageImageProvider
-						   completion: completion];
+						   completion: ^{
+		if(rendered && !page.isDeleted && page.managedObjectContext && !page.thumbnailData)
+		{
+			page.thumbnailData = rendered;
+		}
+		if(completion)
+		{
+			completion();
+		}
+	}];
 }
 
 

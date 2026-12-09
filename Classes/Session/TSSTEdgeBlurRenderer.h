@@ -51,10 +51,8 @@ NS_ASSUME_NONNULL_BEGIN
 	If `thumbnailData` is non-nil, it's decoded directly -- cheap, and it
 	never touches anything beyond the data itself off the calling thread.
 	If it's `nil`, `pageImageProvider` is invoked, off the main thread, to
-	produce one; give it something that follows the app's existing off-
-	main thumbnail-generation precedent (see how ``TSSTThumbnailItemView``
-	calls `page.thumbnail` directly from a background queue) rather than
-	inventing a new way to touch a managed object off the main thread.
+	produce one. It must not touch a managed object; build the image from a
+	``TSSTPageDataSnapshot`` taken on the main thread.
 
 	`completion`, if given, is always called, on the main queue, once the
 	prepare attempt (successful or not) finishes. */
