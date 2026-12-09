@@ -1422,12 +1422,20 @@ NSString * const SCMouseDragNotification = @"SCMouseDragNotification";
 	NSImage *image = [[[[self pageController] arrangedObjects] objectAtIndex:index] pageImage];
 	if (image)
 	{
-		self.ocrVision = [[OCRVision alloc] init];
+		OCRVision *ocrVision = [[OCRVision alloc] init];
+		self.ocrVision = ocrVision;
 		__weak typeof(self) weakSelf = self;
-		[self.ocrVision ocrImage:image completion:^(id<OCRVisionResults> ocrResults) {
-			NSArray<VNRecognizedTextObservation *> *textObservations = ocrResults.textObservations;
-			weakSelf.ocrVision = nil;
-			completion(textObservations ?: @[]);
+		[OCRVision.queue addOperationWithBlock:^{
+			__block NSArray<VNRecognizedTextObservation *> *textObservations = nil;
+			[ocrVision ocrImage:image completion:^(id<OCRVisionResults> ocrResults) {
+				textObservations = ocrResults.textObservations;
+			}];
+			// Once, on main, even if cancelled or the image couldn't be read:
+			// Find waits for it.
+			dispatch_async(dispatch_get_main_queue(), ^{
+				if (weakSelf.ocrVision == ocrVision) { weakSelf.ocrVision = nil; }
+				completion(textObservations ?: @[]);
+			});
 		}];
 	} else {
 		completion( @[] );

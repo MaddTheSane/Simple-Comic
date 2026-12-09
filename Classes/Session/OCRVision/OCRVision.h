@@ -44,6 +44,10 @@ API_AVAILABLE(macos(10.15))
 @property(class, readonly) NSString *ocrLanguage;
 
 
+/// Recognition blocks its thread, so every caller shares this serial queue. Unbounded concurrent
+/// requests exhaust the dispatch thread pool and deadlock Vision, which also hangs Quit.
+@property(class, readonly) NSOperationQueue *queue;
+
 /// Run the ocr engine on the image in the default language. When it's done, call the completion passing an object that implements the `OCRVisionResults` protocol
 ///
 /// @note does its work on a background concurrent GCD queue. Completion is called on that queue.
