@@ -1877,8 +1877,12 @@ static void TSSTFinishBuild(NSCondition *lock, BOOL *building, void (^publish)(v
 - (BOOL)entryIndexRequiresExtraction:(NSInteger)entryIndex
 {
 	// The same choice -requestDataForPageIndex: makes: only the zip index
-	// reads an entry directly.
-	TSSTZipIndex *zi = self.solidDirectory ? nil : self.zipIndex;
+	// reads an entry directly. Peek rather than use -zipIndex: building it
+	// reads the file, possibly over the network. Until a background read has
+	// built it, the answer is yes.
+	[_zipIndexLock lock];
+	TSSTZipIndex *zi = (self.solidDirectory || _zipIndexBuilding) ? nil : _zipIndex;
+	[_zipIndexLock unlock];
 	return !(zi && entryIndex >= 0 && (NSUInteger)entryIndex < zi.numberOfEntries && [zi canExtractEntry: (NSUInteger)entryIndex]);
 }
 
