@@ -130,6 +130,12 @@ NS_ASSUME_NONNULL_BEGIN
 /// a page can happen synchronously on main.
 - (BOOL)isEntryIndexCached:(NSInteger)entryIndex;
 
+/// `YES` when getting an entry's bytes costs real work even though the
+/// archive's own bytes are local: anything read through XADMaster (RAR, 7z),
+/// where a solid block must be decompressed up to the entry and reads also
+/// queue behind one another. Never read such an entry on the main thread.
+- (BOOL)entryIndexRequiresExtraction:(NSInteger)entryIndex;
+
 /// Batch form of ``isEntryIndexCached:`` under one cache lock acquisition:
 /// the positions within `entryIndexes` (NSNumbers) that are cached.
 - (NSIndexSet *)indexesOfCachedEntries:(NSArray<NSNumber *> *)entryIndexes;

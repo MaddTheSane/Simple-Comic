@@ -7,6 +7,17 @@
 #import <XCTest/XCTest.h>
 #import <XADMaster/XADArchive.h>
 #import "TSSTPreviewPageSelection.h"
+#import "SimpleComicAppDelegate.h"
+#import "TSSTSessionWindowController.h"
+#import "TSSTManagedSession.h"
+#import "TSSTPage.h"
+#import "TSSTPage+CoreDataProperties.h"
+#import "TSSTPageDecodeCache.h"
+
+@interface TSSTSessionWindowController (PageReadinessTesting)
+- (BOOL)pageIsSafeToInspectSynchronously:(nullable TSSTPage *)page;
+- (BOOL)pageIsReadyToDisplaySynchronously:(nullable TSSTPage *)page;
+@end
 
 @interface TSSTCb7FixtureTests : XCTestCase
 @end
@@ -58,6 +69,45 @@
 		}
 		if ([name isEqual:@"jj-empty.cb7"]) XCTAssertEqual(entries.count, 0u);
 	}
+}
+
+// Reading a 7z page means decompressing it (a whole solid block, at worst),
+// so the window must not do that on the main thread when turning pages.
+- (void)testSevenZipPagesAreNotReadOnTheMainThread {
+	SimpleComicAppDelegate *delegate = (SimpleComicAppDelegate *)NSApp.delegate;
+	TSSTManagedSession *session = [delegate newSessionWithFileURLs:@[[self fixture:@"jj-solid.cb7"]]];
+	TSSTSessionWindowController *controller = [[TSSTSessionWindowController alloc] initWithSession:session];
+	(void)controller.window;
+	NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:30];
+	while ((session.loading || session.images.count == 0) && deadline.timeIntervalSinceNow > 0) {
+		[NSRunLoop.currentRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.02]];
+	}
+	[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.5]];
+	NSArray<TSSTPage *> *pages = controller.pageController.arrangedObjects;
+	XCTAssertEqual(pages.count, 4u);
+	TSSTPage *page = pages.lastObject;
+
+	// Let any pre-decode finish before emptying the cache.
+	dispatch_sync(TSSTPageDecodeCache.sharedCache.decodeQueue, ^{});
+	[TSSTPageDecodeCache.sharedCache removeAllObjects];
+
+	page.aspectRatio = 0;
+	XCTAssertFalse([controller pageIsSafeToInspectSynchronously:page]);
+	// A known shape doesn't make the bytes any cheaper to get.
+	page.aspectRatio = 0.7;
+	XCTAssertFalse([controller pageIsReadyToDisplaySynchronously:page]);
+
+	// Once decoded in the background it shows at once, shape included.
+	page.aspectRatio = 0;
+	XCTestExpectation *decoded = [self expectationWithDescription:@"decoded"];
+	[TSSTPageDecodeCache.sharedCache decodePages:@[page] whileCurrent:^BOOL{ return YES; } completion:^(BOOL ran) { [decoded fulfill]; }];
+	[self waitForExpectations:@[decoded] timeout:30];
+	XCTAssertTrue([controller pageIsReadyToDisplaySynchronously:page]);
+	XCTAssertGreaterThan(page.aspectRatio, 0);
+
+	[controller.window orderOut:nil];
+	[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.5]];
+	[delegate.managedObjectContext deleteObject:session];
 }
 
 @end
