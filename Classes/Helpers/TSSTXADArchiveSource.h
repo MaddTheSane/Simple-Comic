@@ -134,7 +134,7 @@ typedef NSString * _Nullable (^TSSTXADArchiveSourcePasswordProvider)(NSString *a
 /// `YES` once the parse has found entries sharing a solid stream, which are
 /// then decompressed once, in order, into an unlinked temporary file. Reading
 /// them one by one in any other order would restart the stream every time.
-@property (atomic, readonly) BOOL unpacksSolidEntries;
+@property (nonatomic, readonly) BOOL unpacksSolidEntries;
 
 /// Whether a solid archive of this unpacked size may be unpacked: only if
 /// that leaves a couple of GB free. Otherwise entries are extracted on demand.

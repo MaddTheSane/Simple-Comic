@@ -144,7 +144,6 @@ static const NSTimeInterval kBatchInterval = 0.1;
 @end
 
 @interface TSSTXADArchiveSource () <XADArchiveParserDelegate>
-@property (atomic, readwrite) BOOL unpacksSolidEntries;
 @end
 
 @implementation TSSTXADArchiveSource
@@ -673,7 +672,6 @@ static const NSTimeInterval kBatchInterval = 0.1;
 		close(file);
 		return;
 	}
-	self.unpacksSolidEntries = YES;
 	__weak typeof(self) weakSelf = self;
 	dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
 		off_t end = 0;
@@ -735,6 +733,14 @@ static const NSTimeInterval kBatchInterval = 0.1;
 	BOOL ok = _unpackFile >= 0 && fstat(_unpackFile, &info) == 0;
 	[_unpackCondition unlock];
 	return ok ? (unsigned long long)info.st_size : 0;
+}
+
+- (BOOL)unpacksSolidEntries
+{
+	[_unpackCondition lock];
+	BOOL unpacks = _unpackFile >= 0;
+	[_unpackCondition unlock];
+	return unpacks;
 }
 
 - (BOOL)isEntryUnpacked:(NSUInteger)index
