@@ -130,6 +130,71 @@
 	}
 }
 
+- (TSSTXADArchiveSource *)parsedSource:(NSString *)name password:(nullable NSString *)password {
+	NSURL *url = [self fixture:name];
+	TSSTXADArchiveSource *source = [[TSSTXADArchiveSource alloc] initWithByteSource:[TSSTFileByteSource sourceWithFileURL:url error:NULL]
+																			   name:url.lastPathComponent path:url.path
+																		   password:password passwordProvider:nil error:NULL];
+	XCTAssertTrue([source parseWithEntryBatchHandler:^(NSArray<TSSTXADArchiveEntry *> *batch, BOOL isFinal, NSError *error) {}], @"%@", name);
+	return source;
+}
+
+// A solid archive with more than one block unpacks across the boundary.
+- (void)testSolidArchiveWithSeveralBlocksIsUnpacked {
+	TSSTXADArchiveSource *source = [self parsedSource:@"jj-2blocks.cb7" password:nil];
+	XCTAssertTrue(source.unpacksSolidEntries);
+	XADArchive *archive = [[XADArchive alloc] initWithFileURL:[self fixture:@"jj-2blocks.cb7"] delegate:nil error:NULL];
+	NSArray<NSNumber *> *entries = [self imageEntriesIn:archive];
+	XCTAssertEqual(entries.count, 4u);
+	for (NSNumber *entry in entries.reverseObjectEnumerator) {
+		XCTAssertEqualObjects([source dataForEntry:entry.unsignedIntegerValue error:NULL], [archive contentsOfEntry:entry.integerValue]);
+		XCTAssertTrue([source isEntryUnpacked:entry.unsignedIntegerValue]);
+	}
+}
+
+// Decrypted pages are never written to disk.
+- (void)testEncryptedSolidArchiveIsNotUnpacked {
+	XCTAssertFalse([self parsedSource:@"jj-encrypted.cb7" password:@"jessie"].unpacksSolidEntries);
+}
+
+// Comics named .cbz that are really 7-Zip open like any other, solid or not.
+- (void)testSevenZipNamedAsZipOpens {
+	SimpleComicAppDelegate *delegate = (SimpleComicAppDelegate *)NSApp.delegate;
+	for (NSString *name in @[@"jj-solid-7z.cbz", @"jj-4pages-7z.cbz"]) {
+		TSSTManagedSession *session = [delegate newSessionWithFileURLs:@[[self fixture:name]]];
+		TSSTSessionWindowController *controller = [self openController:session];
+		NSArray<TSSTPage *> *pages = controller.pageController.arrangedObjects;
+		XCTAssertEqual(pages.count, 4u, @"%@", name);
+		TSSTXADArchiveSource *source = [(id)pages.lastObject.group valueForKey:@"builtXADSource"];
+		XCTAssertNotNil(source, @"%@", name);
+		XCTAssertEqual(source.unpacksSolidEntries, [name isEqual:@"jj-solid-7z.cbz"], @"%@", name);
+		XADArchive *archive = [[XADArchive alloc] initWithFileURL:[self fixture:name] delegate:nil error:NULL];
+		for (TSSTPage *page in pages.reverseObjectEnumerator) {
+			XCTAssertEqualObjects(page.pageData, [archive contentsOfEntry:page.index.integerValue], @"%@", name);
+		}
+		[self closeController:controller];
+	}
+}
+
+- (TSSTSessionWindowController *)openController:(TSSTManagedSession *)session {
+	TSSTSessionWindowController *controller = [[TSSTSessionWindowController alloc] initWithSession:session];
+	(void)controller.window;
+	NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:30];
+	while ((session.loading || session.images.count == 0) && deadline.timeIntervalSinceNow > 0) {
+		[NSRunLoop.currentRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.02]];
+	}
+	[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.5]];
+	return controller;
+}
+
+// What the close button and Cmd-W do; -close alone keeps the session.
+- (void)closeController:(TSSTSessionWindowController *)controller {
+	[(id<NSWindowDelegate>)controller windowShouldClose:controller.window];
+	[controller.window orderOut:nil];
+	[(SimpleComicAppDelegate *)NSApp.delegate saveContext];
+	[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.5]];
+}
+
 - (void)testNonSolidArchiveIsNotUnpacked {
 	NSURL *url = [self fixture:@"jj-4pages.cb7"];
 	TSSTXADArchiveSource *source = [[TSSTXADArchiveSource alloc] initWithByteSource:[TSSTFileByteSource sourceWithFileURL:url error:NULL]
