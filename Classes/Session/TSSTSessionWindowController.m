@@ -1419,27 +1419,34 @@ NSString * const SCMouseDragNotification = @"SCMouseDragNotification";
 
 - (void)observationsForFindIndex:(NSInteger)index completion:(void (^)(NSArray<VNRecognizedTextObservation *> *pieces)) completion
 {
-	NSImage *image = [[[[self pageController] arrangedObjects] objectAtIndex:index] pageImage];
-	if (image)
-	{
-		OCRVision *ocrVision = [[OCRVision alloc] init];
-		self.ocrVision = ocrVision;
-		__weak typeof(self) weakSelf = self;
+	TSSTPage *page = [[[self pageController] arrangedObjects] objectAtIndex:index];
+	// Text pages render on main. Others are read off it, from a snapshot:
+	// an archive page can take seconds to fetch or decompress.
+	NSImage *textImage = page.text ? [page pageImage] : nil;
+	TSSTPageDataSnapshot *snapshot = page.text ? nil : [page dataSnapshot];
+	OCRVision *ocrVision = [[OCRVision alloc] init];
+	self.ocrVision = ocrVision;
+	__weak typeof(self) weakSelf = self;
+	// Read before queueing, so a slow read doesn't hold up page OCR.
+	dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+		NSData *data = [snapshot data];
+		NSImage *image = textImage ?: (data ? [TSSTPage imageWithData:data pixelSize:[TSSTPage pixelSizeOfImageData:data]] : nil);
 		[OCRVision.queue addOperationWithBlock:^{
 			__block NSArray<VNRecognizedTextObservation *> *textObservations = nil;
-			[ocrVision ocrImage:image completion:^(id<OCRVisionResults> ocrResults) {
-				textObservations = ocrResults.textObservations;
-			}];
-			// Once, on main, even if cancelled or the image couldn't be read:
+			if (image)
+			{
+				[ocrVision ocrImage:image completion:^(id<OCRVisionResults> ocrResults) {
+					textObservations = ocrResults.textObservations;
+				}];
+			}
+			// Once, on main, even if cancelled or the page couldn't be read:
 			// Find waits for it.
 			dispatch_async(dispatch_get_main_queue(), ^{
 				if (weakSelf.ocrVision == ocrVision) { weakSelf.ocrVision = nil; }
 				completion(textObservations ?: @[]);
 			});
 		}];
-	} else {
-		completion( @[] );
-	}
+	});
 }
 
 - (void)cancelObservations
