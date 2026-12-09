@@ -10,8 +10,14 @@
 //
 
 #import <XCTest/XCTest.h>
+#import "TSSTSessionWindowController.h"
 #import "SimpleComicAppDelegate.h"
 #import "TSSTManagedSession.h"
+
+@interface TSSTSessionWindowController (FindTesting)
+- (void)observationsForFindIndex:(NSInteger)index completion:(void (^)(NSArray *pieces))completion;
+- (void)cancelObservations;
+@end
 
 @interface TSSTArchiveScanEndToEndTests : XCTestCase
 @property (nonatomic, strong) SimpleComicAppDelegate *delegate;
@@ -52,6 +58,30 @@
 	[self waitForExpectations: @[done] timeout: 30];
 	XCTAssertFalse(self.session.loading);
 	XCTAssertEqual(self.session.pendingScanCount, 0u);
+}
+
+// Find's recognition runs off the main thread, on the queue page OCR uses,
+// and always reports back on main, cancelled or not.
+- (void)testFindRecognitionIsQueuedAndReportsOnMain
+{
+	[self.delegate addFileURLs: @[[self fixture: @"jj-4pages.cb7"]] toSession: self.session];
+	[self waitForLoadingToEnd];
+	TSSTSessionWindowController *controller = [[TSSTSessionWindowController alloc] initWithSession: self.session];
+	(void)controller.window;
+	for (NSNumber *cancel in @[@NO, @YES])
+	{
+		XCTestExpectation *done = [self expectationWithDescription: @"find"];
+		__block BOOL reported = NO;
+		[controller observationsForFindIndex: 0 completion: ^(NSArray *pieces) {
+			XCTAssertTrue(NSThread.isMainThread);
+			reported = YES;
+			[done fulfill];
+		}];
+		XCTAssertFalse(reported);
+		if (cancel.boolValue) { [controller cancelObservations]; }
+		[self waitForExpectations: @[done] timeout: 60];
+	}
+	[controller.window orderOut: nil];
 }
 
 // Loading is YES as soon as the add returns (the scan runs off the main

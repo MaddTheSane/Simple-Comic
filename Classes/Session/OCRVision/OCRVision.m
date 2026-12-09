@@ -35,6 +35,19 @@ NSErrorDomain const OCRVisionDomain = @"OCRVisionDomain";
 
 @implementation OCRVision
 
++ (NSOperationQueue *)queue
+{
+	static NSOperationQueue *queue;
+	static dispatch_once_t onceToken;
+	dispatch_once(&onceToken, ^{
+		queue = [[NSOperationQueue alloc] init];
+		queue.name = @"OCRPageQueue";
+		queue.maxConcurrentOperationCount = 1;
+		queue.qualityOfService = NSQualityOfServiceDefault;
+	});
+	return queue;
+}
+
 + (void)initialize
 {
 	[super initialize];

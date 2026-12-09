@@ -76,21 +76,6 @@ static NSIndexSet *WordsBoundariesOfString(NSString *s)
 
 static NSSpeechSynthesizer *sSpeechSynthesizer;
 
-/// Page OCR blocks its thread, so every window shares one serial queue. Unbounded concurrent
-/// requests exhaust the dispatch thread pool and deadlock Vision, which also hangs Quit.
-static NSOperationQueue *OCRPageQueue(void)
-{
-	static NSOperationQueue *queue;
-	static dispatch_once_t onceToken;
-	dispatch_once(&onceToken, ^{
-		queue = [[NSOperationQueue alloc] init];
-		queue.name = @"OCRPageQueue";
-		queue.maxConcurrentOperationCount = 1;
-		queue.qualityOfService = NSQualityOfServiceDefault;
-	});
-	return queue;
-}
-
 /// Bundle up all the data associated with one our client's images.
 @interface OCRDatum : NSObject
 
@@ -598,7 +583,7 @@ static NSOperationQueue *OCRPageQueue(void)
 		}];
 		datum.activeOCR = ocrVision;
 		datum.activeOperation = operation;
-		[OCRPageQueue() addOperation:operation];
+		[OCRVision.queue addOperation:operation];
 	}
 }
 
