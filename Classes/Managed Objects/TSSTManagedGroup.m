@@ -1874,8 +1874,35 @@ static void TSSTFinishBuild(NSCondition *lock, BOOL *building, void (^publish)(v
 }
 
 
+/// The streaming XAD source, if it is already built and is what this
+/// archive's entries are read through.
+- (nullable TSSTXADArchiveSource *)builtXADSource
+{
+	if (self.solidDirectory || instance) { return nil; }
+	[_xadSourceLock lock];
+	TSSTXADArchiveSource *source = _xadSource;
+	[_xadSourceLock unlock];
+	return source;
+}
+
+/// A solid archive's entry is at hand once unpacked, wherever the archive's
+/// own bytes are, and not before.
+- (BOOL)isEntryIndexCached:(NSInteger)entryIndex
+{
+	TSSTXADArchiveSource *xad = [self builtXADSource];
+	if (xad.unpacksSolidEntries && entryIndex >= 0)
+	{
+		return [xad isEntryUnpacked: (NSUInteger)entryIndex];
+	}
+	return [super isEntryIndexCached: entryIndex];
+}
+
 - (BOOL)entryIndexRequiresExtraction:(NSInteger)entryIndex
 {
+	if (entryIndex >= 0 && [[self builtXADSource] isEntryUnpacked: (NSUInteger)entryIndex])
+	{
+		return NO;
+	}
 	// The same choice -requestDataForPageIndex: makes: only the zip index
 	// reads an entry directly. Peek rather than use -zipIndex: building it
 	// reads the file, possibly over the network. Until a background read has

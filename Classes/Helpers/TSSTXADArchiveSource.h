@@ -131,6 +131,14 @@ typedef NSString * _Nullable (^TSSTXADArchiveSourcePasswordProvider)(NSString *a
 /// which is an error).
 - (nullable NSData *)dataForEntry:(NSUInteger)index error:(NSError **)error;
 
+/// `YES` once the parse has found entries sharing a solid stream, which are
+/// then decompressed once, in order, into an unlinked temporary file. Reading
+/// them one by one in any other order would restart the stream every time.
+@property (atomic, readonly) BOOL unpacksSolidEntries;
+
+/// Whether ``dataForEntry:error:`` can answer from that file without waiting.
+- (BOOL)isEntryUnpacked:(NSUInteger)index;
+
 /// Like ``dataForEntry:error:``, but only waits for the entry to be found --
 /// no extraction. Returns `nil` if the parse ends without ever finding it.
 - (nullable NSString *)nameForEntryAtIndex:(NSUInteger)index;
