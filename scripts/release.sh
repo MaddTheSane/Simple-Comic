@@ -1,7 +1,7 @@
 #!/bin/bash
 # One-command release: App Store + notarized GitHub release.
 #
-#   scripts/release.sh [--dry-run] [--yes] [--release manual|auto]
+#   scripts/release.sh [--dry-run] [--yes] [--release auto|manual]
 #   env: VERSION=1.11.0 BUILD=362  (BUILD defaults to latest uploaded build + 1)
 #
 # Stages (each is also a Makefile target and safe to retry):
@@ -19,7 +19,7 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 cd "$repo_root"
 
-dry_run=0; assume_yes=0; release_mode=manual
+dry_run=0; assume_yes=0; release_mode=auto
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --dry-run) dry_run=1 ;;
@@ -93,19 +93,26 @@ if (( dry_run )); then
   step "dry run: skipping bump PR; building from HEAD ($(git rev-parse --short HEAD))"
 else
   step "version bump PR"
-  branch="App-Store-${version}-branch"
-  git switch -C "$branch" upstream/arc
-  git submodule update --init --recursive
-  read -r cur_ver cur_build < <(current_version)
-  sed -i '' -E "s/(MARKETING_VERSION = )${cur_ver//./\\.};/\1${version};/; s/(CURRENT_PROJECT_VERSION = )${cur_build};/\1${build};/" "$PROJECT/project.pbxproj"
-  git commit -am "Update marketing version to ${version}." -m "Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
-  git push -u upstream "$branch"
-  pr_url=$(gh pr create --repo "$UPSTREAM_REPO" --base arc --head "$branch" \
-    --title "Update marketing version to ${version}." \
-    --body "Version and build bump for the App Store and notarized release (${version}, build ${build}).")
-  gh pr merge "$pr_url" --repo "$UPSTREAM_REPO" --squash
   git fetch upstream --quiet
   git checkout --detach upstream/arc
+  # A retry after the bump PR merged has nothing left to bump.
+  read -r cur_ver cur_build < <(current_version)
+  if [[ "$cur_ver" == "$version" && "$cur_build" == "$build" ]]; then
+    echo "upstream/arc is already at $version ($build); skipping the bump PR"
+  else
+    branch="App-Store-${version}-branch"
+    git switch -C "$branch" upstream/arc
+    git submodule update --init --recursive
+    sed -i '' -E "s/(MARKETING_VERSION = )${cur_ver//./\\.};/\1${version};/; s/(CURRENT_PROJECT_VERSION = )${cur_build};/\1${build};/" "$PROJECT/project.pbxproj"
+    git commit -am "Update marketing version to ${version}." -m "Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
+    git push -u upstream "$branch"
+    pr_url=$(gh pr create --repo "$UPSTREAM_REPO" --base arc --head "$branch" \
+      --title "Update marketing version to ${version}." \
+      --body "Version and build bump for the App Store and notarized release (${version}, build ${build}).")
+    gh pr merge "$pr_url" --repo "$UPSTREAM_REPO" --squash
+    git fetch upstream --quiet
+    git checkout --detach upstream/arc
+  fi
   git submodule update --init --recursive
 fi
 sha=$(git rev-parse HEAD)

@@ -9,7 +9,7 @@ Subcommands:
   latest-build                 print the highest uploaded build number
   status                       print recent versions and builds
   wait-build <build>           block until that build finishes processing
-  submit --version V --build N --whats-new-file F [--release manual|auto] [--dry-run]
+  submit --version V --build N --whats-new-file F [--release auto|manual] [--dry-run]
                                create/rename the macOS version record, set What's New
                                for every localization, attach the build, and submit
                                for review
@@ -138,6 +138,9 @@ def cmd_submit(a):
     vid = ver["id"]
 
     if not a.dry_run:
+        # An existing version record keeps its old release type unless it is set here.
+        api("PATCH", f"/v1/appStoreVersions/{vid}", {"data": {
+            "type": "appStoreVersions", "id": vid, "attributes": {"releaseType": release_type}}})
         locs = api("GET", f"/v1/appStoreVersions/{vid}/appStoreVersionLocalizations")["data"]
         for loc in locs:
             api("PATCH", f"/v1/appStoreVersionLocalizations/{loc['id']}", {"data": {
@@ -171,7 +174,7 @@ def main():
     s = sp.add_parser("submit")
     s.add_argument("--version", required=True); s.add_argument("--build", required=True)
     s.add_argument("--whats-new-file", required=True)
-    s.add_argument("--release", choices=["manual", "auto"], default="manual")
+    s.add_argument("--release", choices=["manual", "auto"], default="auto")
     s.add_argument("--dry-run", action="store_true")
     s.set_defaults(fn=cmd_submit)
     a = p.parse_args()

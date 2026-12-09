@@ -415,8 +415,8 @@
 			isa = PBXContainerItemProxy;
 			containerPortal = 2BEFF35D2F343EE400A35924 /* SDWebImageWebPCoder.xcodeproj */;
 			proxyType = 1;
-			remoteGlobalIDString = 806E779C2136A1C000A316D2;
-			remoteInfo = SDWebImageWebPCoder;
+			remoteGlobalIDString = 80BFF23F2136BA4900B95470;
+			remoteInfo = "SDWebImageWebPCoder-macos";
 		};
 		559951611BDC0A400086661A /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -1873,7 +1873,7 @@
 		};
 		5587B91930A83DDD00C098AD /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			name = SDWebImageWebPCoder;
+			name = "SDWebImageWebPCoder-macos";
 			targetProxy = 5587B91830A83DDD00C098AD /* PBXContainerItemProxy */;
 		};
 		55C3745D1BD9EFE2006385B6 /* PBXTargetDependency */ = {
