@@ -52,8 +52,21 @@ build="${BUILD:-$((latest_build + 1))}"
 (( build > latest_build )) || { echo "error: BUILD $build is not above uploaded build $latest_build" >&2; exit 1; }
 prev_tag=$(git ls-remote --tags --refs upstream 'App-Store-*' | sed 's#.*refs/tags/##' | sort -V | tail -1)
 echo "version $version, build $build (latest uploaded: $latest_build), previous release: $prev_tag"
-if git ls-remote --exit-code --tags upstream "refs/tags/$tag" >/dev/null 2>&1; then
-  echo "error: $tag already exists on upstream" >&2; exit 1
+# If this version is already released, offer the next free patch version.
+tag_exists() { git ls-remote --exit-code --tags upstream "refs/tags/$1" >/dev/null 2>&1; }
+if tag_exists "$tag"; then
+  echo "error: $tag already exists on upstream" >&2
+  [[ "$version" =~ ^([0-9]+\.[0-9]+)(\.([0-9]+))?$ ]] || exit 1
+  base="${BASH_REMATCH[1]}"; patch="${BASH_REMATCH[3]:-0}"
+  while tag_exists "App-Store-${base}.${patch}"; do patch=$((patch + 1)); done
+  next="${base}.${patch}"
+  # --yes approves the release of the requested version, not of a different one.
+  if (( assume_yes )); then echo "re-run with VERSION=$next" >&2; exit 1; fi
+  read -r -p "Bump to $next instead? [y/N] " ok || ok=""
+  [[ "$ok" == "y" || "$ok" == "Y" ]] || { echo "aborted"; exit 1; }
+  version="$next"; tag="App-Store-${version}"
+  export VERSION="$version"
+  echo "releasing $version"
 fi
 
 # ---- 2 notes + approval -------------------------------------------------
