@@ -373,9 +373,6 @@ static NSArray<NSNumber*> * allAvailableStringEncodings(void)
 
 	// If we are on a mac to old for Optical Character Recognition, hide the OCR menu items.
 	[OCRTracker hideOCRMenusIfUnavailable];
-
-	// Allow users to customize the app's Touch Bar items.
-	NSApplication.sharedApplication.automaticCustomizeTouchBarMenuItemEnabled = YES;
 }
 
 

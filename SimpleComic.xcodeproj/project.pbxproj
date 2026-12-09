@@ -81,7 +81,6 @@
 		5538C2021C0E1A7C00744130 /* TSSTInfoView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5538C2011C0E1A7C00744130 /* TSSTInfoView.swift */; };
 		554564792B2BC6F100983407 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 554564782B2BC6F000983407 /* InfoPlist.xcstrings */; };
 		5545647E2B2BC6F100983407 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 5545647D2B2BC6F100983407 /* Localizable.xcstrings */; };
-		554A1C0226478396009FE60D /* TSSTSessionWindowController+NSTouchBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 554A1C0126478396009FE60D /* TSSTSessionWindowController+NSTouchBar.swift */; };
 		55517ACC294BD686009734A9 /* QuickLookThumbnailing.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 55517ACB294BD686009734A9 /* QuickLookThumbnailing.framework */; };
 		55517ACD294BD686009734A9 /* Quartz.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 28BD08E50C9836E600BD7EAF /* Quartz.framework */; };
 		55517AD0294BD686009734A9 /* ThumbnailProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55517ACF294BD686009734A9 /* ThumbnailProvider.swift */; };
@@ -99,8 +98,6 @@
 		5590EB3A24A1FD0900DA060E /* ManagedSmartFolder+CoreDataProperties.m in Sources */ = {isa = PBXBuildFile; fileRef = 5590EB3824A1FD0900DA060E /* ManagedSmartFolder+CoreDataProperties.m */; };
 		5599515E1BDC0A400086661A /* DTPolishedProgressBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5599515D1BDC0A400086661A /* DTPolishedProgressBar.swift */; };
 		559EF3EB1BDD473B00FAAA0A /* TSSTThumbnailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 559EF3EA1BDD473B00FAAA0A /* TSSTThumbnailView.swift */; };
-		55B2B1BC26506B1E0099ADA5 /* TSSTScrubberBarItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55B2B1BB26506B1E0099ADA5 /* TSSTScrubberBarItem.swift */; };
-		55B2B1CD26506CE50099ADA5 /* TSSTThumbnailItemView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55B2B1CC26506CE50099ADA5 /* TSSTThumbnailItemView.swift */; };
 		55C7D78C1C4C0401005F40C8 /* TSSTCircularImageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55C7D78B1C4C0401005F40C8 /* TSSTCircularImageView.swift */; };
 		55C7D7901C4C06FF005F40C8 /* TSSTInfoWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55C7D78F1C4C06FF005F40C8 /* TSSTInfoWindow.swift */; };
 		55D068AC30A2AA5800AA2AB3 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = C17256455F35F5119B2A361B /* Sparkle */; };
@@ -121,7 +118,6 @@
 		55FFF1DF1DB020470080B059 /* TSSTManagedGroup+CoreDataProperties.m in Sources */ = {isa = PBXBuildFile; fileRef = 55FFF1DB1DB020470080B059 /* TSSTManagedGroup+CoreDataProperties.m */; };
 		55FFF1E61DB0275C0080B059 /* TSSTManagedSession+CoreDataProperties.m in Sources */ = {isa = PBXBuildFile; fileRef = 55FFF1E41DB0275C0080B059 /* TSSTManagedSession+CoreDataProperties.m */; };
 		59F80389E96C58D02669D453 /* SimpleComic Help.help in Resources */ = {isa = PBXBuildFile; fileRef = 551275E12584AE5D0030269F /* SimpleComic Help.help */; };
-		5A75C1D2FC0499EFDDAE0681 /* TSSTSessionWindowController+NSTouchBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 554A1C0126478396009FE60D /* TSSTSessionWindowController+NSTouchBar.swift */; };
 		5C0000000000000000000A02 /* TSSTThumbnailViewTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 5C0000000000000000000A01 /* TSSTThumbnailViewTests.m */; };
 		5C0000000000000000000B02 /* TSSTPageSizingTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 5C0000000000000000000B01 /* TSSTPageSizingTests.m */; };
 		5C0000000000000000000B22 /* TSSTArchiveScanEndToEndTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 5C0000000000000000000B21 /* TSSTArchiveScanEndToEndTests.m */; };
@@ -156,7 +152,6 @@
 		63E5A9072870D1C200A9FFD5 /* OCRRangeEnumerator.m in Sources */ = {isa = PBXBuildFile; fileRef = 63E5A9062870D1C200A9FFD5 /* OCRRangeEnumerator.m */; };
 		659E8535A0E44E14E45D3A4F /* OCRSelectionLayer.m in Sources */ = {isa = PBXBuildFile; fileRef = 6304B60928411F13009E7D61 /* OCRSelectionLayer.m */; };
 		6864D0068EF1ADCECACA5576 /* libz.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = 559EF3DF1BDD38F400FAAA0A /* libz.tbd */; };
-		6970222CF2DE7DD929FCD111 /* TSSTThumbnailItemView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55B2B1CC26506CE50099ADA5 /* TSSTThumbnailItemView.swift */; };
 		6ACF2C0CB79F8AA5B93F7BEA /* QuartzCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 286236010AADDB6200B83E77 /* QuartzCore.framework */; };
 		708DE06789374E0BAE939FCD /* TSSTArchiveByteSourceTests.m in Sources */ = {isa = PBXBuildFile; fileRef = C69F05BC2544412492D8FCCB /* TSSTArchiveByteSourceTests.m */; };
 		70D6E98EB9EF6C6BCD63891D /* XADMaster.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 5500A6371D77712F00321300 /* XADMaster.framework */; };
@@ -198,7 +193,6 @@
 		C0FFEE0000000000000000A1 /* DTPolishedProgressBarTests.m in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000000A2 /* DTPolishedProgressBarTests.m */; };
 		C15362338EE26B453BFE8CEB /* TSSTCachingByteSource.m in Sources */ = {isa = PBXBuildFile; fileRef = 1A2B3C4D50014A1AA1000002 /* TSSTCachingByteSource.m */; };
 		C461C4C073134889AD743053 /* TSSTZipIndex.m in Sources */ = {isa = PBXBuildFile; fileRef = 638E896DFA17428A8E6C0284 /* TSSTZipIndex.m */; };
-		C57B06D41B11165BF74D24E8 /* TSSTScrubberBarItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55B2B1BB26506B1E0099ADA5 /* TSSTScrubberBarItem.swift */; };
 		CE50C576CDD8F1288EE333D3 /* CenteredTextLayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42D9A8BE2449ABC400AF2FB6 /* CenteredTextLayer.swift */; };
 		D04B588BE00D8B26E41C0D90 /* TSSTCircularImageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55C7D78B1C4C0401005F40C8 /* TSSTCircularImageView.swift */; };
 		D0E574A7DE3B4418A41D7EA2 /* TSSTXADArchiveSource.m in Sources */ = {isa = PBXBuildFile; fileRef = D57E674C430A43BE8B619F34 /* TSSTXADArchiveSource.m */; };
@@ -599,7 +593,6 @@
 		5545647B2B2BC6F100983407 /* mul */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; name = mul; path = mul.lproj/Preferences.xcstrings; sourceTree = "<group>"; };
 		5545647C2B2BC6F100983407 /* mul */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; name = mul; path = mul.lproj/TSSTSessionWindow.xcstrings; sourceTree = "<group>"; };
 		5545647D2B2BC6F100983407 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
-		554A1C0126478396009FE60D /* TSSTSessionWindowController+NSTouchBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TSSTSessionWindowController+NSTouchBar.swift"; sourceTree = "<group>"; };
 		55517ACA294BD686009734A9 /* QuickComic Thumbnailer.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = "QuickComic Thumbnailer.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
 		55517ACB294BD686009734A9 /* QuickLookThumbnailing.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = QuickLookThumbnailing.framework; path = System/Library/Frameworks/QuickLookThumbnailing.framework; sourceTree = SDKROOT; };
 		55517ACF294BD686009734A9 /* ThumbnailProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThumbnailProvider.swift; sourceTree = "<group>"; };
@@ -619,8 +612,6 @@
 		559EF3DF1BDD38F400FAAA0A /* libz.tbd */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.text-based-dylib-definition"; name = libz.tbd; path = usr/lib/libz.tbd; sourceTree = SDKROOT; };
 		559EF3E11BDD390000FAAA0A /* libbz2.tbd */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.text-based-dylib-definition"; name = libbz2.tbd; path = usr/lib/libbz2.tbd; sourceTree = SDKROOT; };
 		559EF3EA1BDD473B00FAAA0A /* TSSTThumbnailView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = TSSTThumbnailView.swift; sourceTree = "<group>"; };
-		55B2B1BB26506B1E0099ADA5 /* TSSTScrubberBarItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TSSTScrubberBarItem.swift; sourceTree = "<group>"; };
-		55B2B1CC26506CE50099ADA5 /* TSSTThumbnailItemView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TSSTThumbnailItemView.swift; sourceTree = "<group>"; };
 		55C374511BD9EAA1006385B6 /* UniversalDetector.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; name = UniversalDetector.xcodeproj; path = UniversalDetector/UniversalDetector.xcodeproj; sourceTree = "<group>"; };
 		55C7D78B1C4C0401005F40C8 /* TSSTCircularImageView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = TSSTCircularImageView.swift; sourceTree = "<group>"; };
 		55C7D78F1C4C06FF005F40C8 /* TSSTInfoWindow.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = TSSTInfoWindow.swift; sourceTree = "<group>"; };
@@ -781,7 +772,6 @@
 				5599515C1BDC0A3F0086661A /* Simple Comic-Bridging-Header.h */,
 				77C8280B06725ACE000B614F /* SimpleComicAppDelegate.h */,
 				77C8280C06725ACE000B614F /* SimpleComicAppDelegate.m */,
-				55E6DCED2650698E003D7861 /* Touch Bar */,
 				FAA1C3E808BAB158006F7EC4 /* Session */,
 				288C0C420DCDAB7200EAFF46 /* Thumbnail View */,
 				289CD7620BF15CCC00B5AE01 /* Progress Bar */,
@@ -1050,16 +1040,6 @@
 				5567EADC1ECA3F9600404B35 /* libUniversalDetector.a */,
 			);
 			name = Products;
-			sourceTree = "<group>";
-		};
-		55E6DCED2650698E003D7861 /* Touch Bar */ = {
-			isa = PBXGroup;
-			children = (
-				554A1C0126478396009FE60D /* TSSTSessionWindowController+NSTouchBar.swift */,
-				55B2B1BB26506B1E0099ADA5 /* TSSTScrubberBarItem.swift */,
-				55B2B1CC26506CE50099ADA5 /* TSSTThumbnailItemView.swift */,
-			);
-			path = "Touch Bar";
 			sourceTree = "<group>";
 		};
 		55EE451A30858370002482DE /* Fixtures */ = {
@@ -1718,7 +1698,6 @@
 				0DB52CCAC72BBED8DA2D3E12 /* TSSTCustomValueTransformers.m in Sources */,
 				710ECCFDD5C60BAFA6BD9C0C /* TSSTKeyWindow.swift in Sources */,
 				83B2F17DED00F796347A745E /* OCR_NSString.m in Sources */,
-				6970222CF2DE7DD929FCD111 /* TSSTThumbnailItemView.swift in Sources */,
 				78159E26EF0E8D01F318FB7A /* TSSTTransparentView.swift in Sources */,
 				B1C56260EB6C27CCB43731DF /* Sessions_DataModel.xcdatamodeld in Sources */,
 				4879E7CE243339490F6100FB /* TSSTPage.m in Sources */,
@@ -1739,7 +1718,6 @@
 				3BC2DB64440F1EF9F0A839A1 /* ManagedSmartFolder+CoreDataClass.m in Sources */,
 				E9117F50A8D34BEBC16342E5 /* TSSTSortDescriptor.m in Sources */,
 				43A053EA825B2B7D113FDDB3 /* TSSTInfoWindow.swift in Sources */,
-				C57B06D41B11165BF74D24E8 /* TSSTScrubberBarItem.swift in Sources */,
 				9811624327D556AB276B2159 /* TSSTImageUtilities.m in Sources */,
 				7DB0A1805A9F5D152E95599A /* TSSTManagedSession.m in Sources */,
 				0928FBDE96721CBD0CBCDCF6 /* UKXattrMetadataStore.m in Sources */,
@@ -1749,7 +1727,6 @@
 				CE50C576CDD8F1288EE333D3 /* CenteredTextLayer.swift in Sources */,
 				79DDDE54A2D68C8CE52B121F /* TSSTManagedGroup+CoreDataProperties.m in Sources */,
 				2BB21C72DCE1276DF042EABA /* TSSTManagedSession+CoreDataProperties.m in Sources */,
-				5A75C1D2FC0499EFDDAE0681 /* TSSTSessionWindowController+NSTouchBar.swift in Sources */,
 				8828721176E90754513966B5 /* TSSTInfoView.swift in Sources */,
 				2B91F85569EAF946FFDCFE2F /* NSWindow+Extensions.swift in Sources */,
 				55D0690730A2AC8500AA2AB3 /* NSImageRep+WebP.m in Sources */,
@@ -1779,7 +1756,6 @@
 				FA9FB53508AADA270085AA55 /* TSSTCustomValueTransformers.m in Sources */,
 				552627911BDEEC5E005AAF63 /* TSSTKeyWindow.swift in Sources */,
 				6323E4D528613FBE007F240B /* OCR_NSString.m in Sources */,
-				55B2B1CD26506CE50099ADA5 /* TSSTThumbnailItemView.swift in Sources */,
 				552627951BDEEF85005AAF63 /* TSSTTransparentView.swift in Sources */,
 				552F38B71CF2CE1000CD6063 /* Sessions_DataModel.xcdatamodeld in Sources */,
 				2895F9DA0B67D224008683C6 /* TSSTPage.m in Sources */,
@@ -1800,7 +1776,6 @@
 				5590EB3924A1FD0900DA060E /* ManagedSmartFolder+CoreDataClass.m in Sources */,
 				286AEDB70C4161C20031E3D9 /* TSSTSortDescriptor.m in Sources */,
 				55C7D7901C4C06FF005F40C8 /* TSSTInfoWindow.swift in Sources */,
-				55B2B1BC26506B1E0099ADA5 /* TSSTScrubberBarItem.swift in Sources */,
 				283C4D5E0C43DE6900DB4FE9 /* TSSTImageUtilities.m in Sources */,
 				18822A3308A84667A304FDFE /* NSImageRep+WebP.m in Sources */,
 				28C1D4080DF18251003392B4 /* TSSTManagedSession.m in Sources */,
@@ -1811,7 +1786,6 @@
 				42D9A8BF2449ABC400AF2FB6 /* CenteredTextLayer.swift in Sources */,
 				55FFF1DF1DB020470080B059 /* TSSTManagedGroup+CoreDataProperties.m in Sources */,
 				55FFF1E61DB0275C0080B059 /* TSSTManagedSession+CoreDataProperties.m in Sources */,
-				554A1C0226478396009FE60D /* TSSTSessionWindowController+NSTouchBar.swift in Sources */,
 				5538C2021C0E1A7C00744130 /* TSSTInfoView.swift in Sources */,
 				28B34A731013779B006C551C /* NSWindow+Extensions.swift in Sources */,
 				5526278D1BDEBF29005AAF63 /* TSSTImageView.swift in Sources */,
