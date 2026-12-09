@@ -8,6 +8,7 @@ scripts/lib.sh, which fetches the key from 1Password). Standard library plus
 Subcommands:
   latest-build                 print the highest uploaded build number
   status                       print recent versions and builds
+  check-open                   fail if an unreleased version blocks a new submission
   wait-build <build>           block until that build finishes processing
   submit --version V --build N --whats-new-file F [--release auto|manual] [--dry-run]
                                create/rename the macOS version record, set What's New
@@ -22,6 +23,9 @@ from cryptography.hazmat.primitives.asymmetric import ec, utils
 BUNDLE_ID = os.environ.get("BUNDLE_ID", "com.ToWatchList.SimpleComic")
 BASE = "https://api.appstoreconnect.apple.com"
 EDITABLE = {"PREPARE_FOR_SUBMISSION", "DEVELOPER_REJECTED", "REJECTED", "METADATA_REJECTED", "INVALID_BINARY"}
+# States of finished versions. Together with EDITABLE (which submit renames),
+# these are the only ones that leave room for a new version.
+RELEASED = {"READY_FOR_SALE", "REPLACED_WITH_NEW_VERSION", "REMOVED_FROM_SALE", "DEVELOPER_REMOVED_FROM_SALE"}
 
 
 def _b64(b):
@@ -79,6 +83,15 @@ def cmd_status(_):
     for b in builds(aid, 5):
         a = b["attributes"]
         print("build", a["version"], a["processingState"], a["uploadedDate"])
+
+
+def cmd_check_open(_):
+    stuck = [v["attributes"] for v in versions(app_id())
+             if v["attributes"]["appStoreState"] not in EDITABLE | RELEASED]
+    if stuck:
+        found = ", ".join(f"{v['versionString']} is {v['appStoreState']}" for v in stuck)
+        sys.exit(f"App Store Connect has an unreleased version: {found}.\n"
+                 "Release it or cancel it there, then re-run.")
 
 
 def find_build(aid, number):
@@ -169,6 +182,7 @@ def main():
     sp = p.add_subparsers(dest="cmd", required=True)
     sp.add_parser("latest-build").set_defaults(fn=cmd_latest_build)
     sp.add_parser("status").set_defaults(fn=cmd_status)
+    sp.add_parser("check-open").set_defaults(fn=cmd_check_open)
     w = sp.add_parser("wait-build"); w.add_argument("build"); w.add_argument("--timeout", type=int, default=3600)
     w.set_defaults(fn=cmd_wait_build)
     s = sp.add_parser("submit")

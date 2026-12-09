@@ -47,6 +47,11 @@ security find-generic-password -s "https://sparkle-project.org" -a "$SPARKLE_ACC
 gh auth status >/dev/null 2>&1 || { echo "error: gh not authenticated" >&2; exit 1; }
 [[ -z "$(git status --porcelain --untracked-files=no)" ]] || { echo "error: working tree not clean" >&2; exit 1; }
 git fetch upstream --tags --quiet
+# Apple refuses a new version while an earlier one is unreleased; fail before building.
+if (( ! dry_run )); then
+  asc_key_setup
+  python3 -I scripts/asc.py check-open
+fi
 latest_build=$(asc_latest_build)
 build="${BUILD:-$((latest_build + 1))}"
 (( build > latest_build )) || { echo "error: BUILD $build is not above uploaded build $latest_build" >&2; exit 1; }
