@@ -1866,6 +1866,10 @@ NSString * const SCMouseDragNotification = @"SCMouseDragNotification";
 	}
 	if(!existingThumbnailData && page.text)
 	{
+		if(!completion)
+		{
+			return; // not worth main-thread work for a page not yet shown
+		}
 		(void)page.thumbnail; // text pages render on main
 		existingThumbnailData = page.thumbnailData;
 	}
