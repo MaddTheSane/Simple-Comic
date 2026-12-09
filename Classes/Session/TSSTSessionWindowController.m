@@ -1572,20 +1572,39 @@ NSString * const SCMouseDragNotification = @"SCMouseDragNotification";
 	{
 		return YES;
 	}
-	if ([[TSSTPageDecodeCache sharedCache] imageForPage: page])
-	{
-		return YES; // decoding already set the aspect ratio as a side effect
-	}
-	TSSTManagedGroup * group = page.group;
-	if (![group isKindOfClass: [TSSTManagedGroup class]])
-	{
-		return YES; // local file / nested PDF page -- disk read is fast
-	}
-	if (page.index == nil)
+	return [self pageIsReadyToDisplaySynchronously: page];
+}
+
+/// Whether `page`'s image can be had on the main thread without waiting.
+/// Knowing the aspect isn't enough here: the bytes are needed too.
+- (BOOL)pageIsReadyToDisplaySynchronously:(nullable TSSTPage *)page
+{
+	if (!page || page.text || [self decodedImageForPage: page])
 	{
 		return YES;
 	}
-	return [(TSSTManagedGroup *)group isEntryIndexCached: page.index.integerValue];
+	TSSTManagedGroup * group = page.group;
+	if (![group isKindOfClass: [TSSTManagedGroup class]] || page.index == nil)
+	{
+		return YES; // local file -- disk read is fast
+	}
+	NSInteger entryIndex = page.index.integerValue;
+	return ![group entryIndexRequiresExtraction: entryIndex] && [group isEntryIndexCached: entryIndex];
+}
+
+/// The pre-decoded image for `page`, or nil. Also records the page's size
+/// from it (the decoder runs off the context's queue and can't), so asking
+/// for the aspect afterwards doesn't read the page again.
+- (nullable NSImage *)decodedImageForPage:(nullable TSSTPage *)page
+{
+	NSImage * image = [[TSSTPageDecodeCache sharedCache] imageForPage: page];
+	if (image && page.aspectRatio == 0 && image.size.height > 0)
+	{
+		page.width = image.size.width;
+		page.height = image.size.height;
+		page.aspectRatio = image.size.width / image.size.height;
+	}
+	return image;
 }
 
 /// `-shouldDisplayAlone`, but safe to call from anywhere (including
@@ -1676,11 +1695,8 @@ NSString * const SCMouseDragNotification = @"SCMouseDragNotification";
 	[self noteReadingForPage: pageOne];
 	[self noteReadingForPage: pageTwoCandidate];
 
-	BOOL oneReady = [[TSSTPageDecodeCache sharedCache] imageForPage: pageOne] != nil
-		|| pageOne.text || [self pageIsSafeToInspectSynchronously: pageOne];
-	BOOL twoReady = !pageTwoCandidate
-		|| [[TSSTPageDecodeCache sharedCache] imageForPage: pageTwoCandidate] != nil
-		|| pageTwoCandidate.text || [self pageIsSafeToInspectSynchronously: pageTwoCandidate];
+	BOOL oneReady = [self pageIsReadyToDisplaySynchronously: pageOne];
+	BOOL twoReady = [self pageIsReadyToDisplaySynchronously: pageTwoCandidate];
 
 	if (oneReady && twoReady)
 	{
@@ -1748,6 +1764,10 @@ NSString * const SCMouseDragNotification = @"SCMouseDragNotification";
 	displayedGeneration = generation;
 	// Whatever HUD is up was for a load that this display supersedes or ends.
 	[self hidePageLoadHUD];
+
+	// Take the sizes of freshly decoded pages before anything asks for them.
+	[self decodedImageForPage: pageOne];
+	[self decodedImageForPage: candidateTwo];
 
 	TSSTPage * pageTwo = candidateTwo;
 	NSString * titleString = pageOne.name;
@@ -1911,7 +1931,7 @@ NSString * const SCMouseDragNotification = @"SCMouseDragNotification";
 		{
 			continue;
 		}
-		if ([self pageIsSafeToInspectSynchronously: page] && (page.group == nil || ![page.group isKindOfClass: [TSSTManagedGroup class]] || page.index == nil || [(TSSTManagedGroup *)page.group isEntryIndexCached: page.index.integerValue]))
+		if (page.group == nil || ![page.group isKindOfClass: [TSSTManagedGroup class]] || page.index == nil || [(TSSTManagedGroup *)page.group isEntryIndexCached: page.index.integerValue])
 		{
 			[candidates addObject: page];
 		}

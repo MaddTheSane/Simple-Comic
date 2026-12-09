@@ -1113,6 +1113,11 @@ static TSSTURLErrorBatch *CurrentURLErrorBatch(void)
 	return [self streamingOwner] != nil;
 }
 
+- (BOOL)entryIndexRequiresExtraction:(NSInteger)entryIndex
+{
+	return NO; // folders and PDFs; archives override
+}
+
 - (BOOL)isEntryIndexCached:(NSInteger)entryIndex
 {
 	TSSTManagedGroup *owner = [self streamingOwner];
@@ -1868,6 +1873,14 @@ static void TSSTFinishBuild(NSCondition *lock, BOOL *building, void (^publish)(v
 	_xadSourceParseStarted = NO;
 }
 
+
+- (BOOL)entryIndexRequiresExtraction:(NSInteger)entryIndex
+{
+	// The same choice -requestDataForPageIndex: makes: only the zip index
+	// reads an entry directly.
+	TSSTZipIndex *zi = self.solidDirectory ? nil : self.zipIndex;
+	return !(zi && entryIndex >= 0 && (NSUInteger)entryIndex < zi.numberOfEntries && [zi canExtractEntry: (NSUInteger)entryIndex]);
+}
 
 - (void)requestDataForPageIndex:(NSInteger)index completionHandler:(void(^)(NSData *_Nullable pageData, NSError *_Nullable error))callback
 {
